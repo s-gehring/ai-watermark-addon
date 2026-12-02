@@ -27,6 +27,7 @@ const PATTERNS: ReadonlyArray<[MetadataReason, RegExp]> = [
   ['civitai', /\x3b\x01\x02\x00\x03\x00\x00\x00ai\x00\x00/],
   ['reve', /Reve\.art\x00/],
   ['claude', /com\.anthropic\.claude\.provided/],
+  ['microsoft', /descriptionrAI Generated Image/],
 ];
 
 function latin1(bytes: Uint8Array): string {

@@ -12,7 +12,8 @@ export type MetadataReason =
   | 'aigc-label'
   | 'civitai'
   | 'reve'
-  | 'claude';
+  | 'claude'
+  | 'microsoft';
 
 export type SynthIdProvider = 'google' | 'openai';
 

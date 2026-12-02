@@ -129,6 +129,16 @@ describe('detectAiMetadata', () => {
     expect(detectAiMetadata(jpegWith('<dc:description>Claude provided this file</dc:description>'))).toBeNull();
   });
 
+  it('detects the C2PA action description written by Bing Image Creator without an IPTC source type', () => {
+    const manifest = 'jumdc2pa..actionsdwhent2023-12-23T22:29:36ZkdescriptionrAI Generated Imagefactionlc2pa.createdmsoftwareAgentrBing Image Creator..claim_generatorxMicrosoft_Responsible_AI/1.0';
+    expect(detectAiMetadata(jpegWith(manifest))).toBe('microsoft');
+  });
+
+  it('does not treat captions with the words "AI Generated Image" as the Microsoft manifest', () => {
+    expect(detectAiMetadata(jpegWith('<dc:description>AI Generated Image of a cat</dc:description>'))).toBeNull();
+    expect(detectAiMetadata(pngWith('Description', 'AI Generated Image'))).toBeNull();
+  });
+
   it('does not treat ordinary prose about sampling as generator parameters', () => {
     expect(detectAiMetadata(pngWith('Description', 'Steps to take when sampling soil'))).toBeNull();
   });
