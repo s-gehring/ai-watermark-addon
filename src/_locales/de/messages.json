@@ -17,6 +17,7 @@
   "reason_aigc_label": { "message": "Laut Bild-Metadaten AI-generiert (chinesische Kennzeichnungspflicht, GB 45438-2025)." },
   "reason_civitai": { "message": "Laut Bild-Metadaten mit Civitai erstellt." },
   "reason_reve": { "message": "Laut Bild-Metadaten mit Reve erstellt." },
+  "reason_microsoft": { "message": "Laut Bild-Metadaten mit Microsoft (Bing Image Creator, Designer) KI-generiert." },
   "reason_claude": { "message": "Laut Bild-Metadaten mit Claude (Anthropic) KI-generiert." },
   "platform_pixiv": { "message": "Auf pixiv als AI-generiert gekennzeichnet." },
   "platform_deviantart": { "message": "Auf DeviantArt als mit AI-Werkzeugen erstellt gekennzeichnet." },
