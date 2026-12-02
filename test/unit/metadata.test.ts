@@ -56,6 +56,7 @@ describe('detectAiMetadata', () => {
   it('detects the EXIF signature written by Grok and the EXIF make written by Ideogram', () => {
     const signature = 'R4e3GBwF6cxj8ZhUQFpJt1MRd67IC/+'.repeat(10);
     expect(detectAiMetadata(jpegWith(`Exif\x00\x00II*\x00ASCII\x00\x00\x00Signature: ${signature}==\x00`))).toBe('grok');
+    expect(detectAiMetadata(jpegWith(`Exif\x00\x00MM\x00*Signature: ${'Kq9xT2vB'.repeat(21)}Zx9=\x00`))).toBe('grok');
     expect(detectAiMetadata(jpegWith('Exif\x00\x00II*\x00\x00\x00\x00\x00Ideogram AI\x002025:11:16 11:28:42\x00'))).toBe('ideogram');
   });
 
