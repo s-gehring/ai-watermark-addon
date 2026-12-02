@@ -18,6 +18,7 @@
   "reason_civitai": { "message": "Created with Civitai according to the image metadata." },
   "reason_reve": { "message": "Created with Reve according to the image metadata." },
   "reason_microsoft": { "message": "AI-generated with Microsoft (Bing Image Creator, Designer) according to the image metadata." },
+  "reason_recraft": { "message": "Created with Recraft according to the image metadata." },
   "reason_claude": { "message": "AI-generated with Claude (Anthropic) according to the image metadata." },
   "platform_pixiv": { "message": "Marked as AI-generated on pixiv." },
   "platform_deviantart": { "message": "Marked as created with AI tools on DeviantArt." },
