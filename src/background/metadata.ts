@@ -5,7 +5,7 @@ const HEAD_BYTES = 4 * 1024 * 1024;
 const TAIL_BYTES = 1024 * 1024;
 const EXIF_REGION = 512 * 1024;
 
-const QUOTE = '(?:"|&quot;)';
+const QUOTE = '\\\\?(?:"|&quot;)';
 const AIGC_LABEL = new RegExp(`AIGC[\\s\\S]{0,256}?${QUOTE}Label${QUOTE}\\s*:\\s*${QUOTE}?[123]\\b`);
 
 const COMFYUI = /"class_type"\s*:\s*"(?:[^"]*Sampler[^"]*|CLIPTextEncode|CheckpointLoader\w*|UNETLoader|VAEDecode)"/;
@@ -28,6 +28,7 @@ const PATTERNS: ReadonlyArray<[MetadataReason, RegExp]> = [
   ['reve', /Reve\.art\x00/],
   ['claude', /com\.anthropic\.claude\.provided/],
   ['microsoft', /descriptionrAI Generated Image/],
+  ['recraft', /CRFT[\s\S]{4}\{"signed_by": "recraft"/],
 ];
 
 function latin1(bytes: Uint8Array): string {

@@ -13,7 +13,8 @@ export type MetadataReason =
   | 'civitai'
   | 'reve'
   | 'claude'
-  | 'microsoft';
+  | 'microsoft'
+  | 'recraft';
 
 export type SynthIdProvider = 'google' | 'openai';
 

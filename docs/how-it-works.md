@@ -33,11 +33,11 @@ Badge "AI · Metadata". A metadata hit is treated as certain. Detected labels:
 
 - IPTC Digital Source Type `trainedAlgorithmicMedia` or `compositeWithTrainedAlgorithmicMedia` in XMP or in C2PA manifests (OpenAI, Google, Adobe Firefly, Midjourney, Amazon Bedrock and others)
 - Stable Diffusion generation parameters (A1111/Forge), ComfyUI graphs (the `prompt` chunk with sampler, loader or text encoder nodes, the `workflow` chunk, or the same JSON in the EXIF user comment), NovelAI, InvokeAI
-- EXIF tags of Grok (`ImageDescription: Signature: <base64>` in original JPEG downloads) and Ideogram (`Make: Ideogram AI`), Reve (`Software: Reve.art`) and the on-site generator of Civitai (`Artist: ai`)
+- EXIF tags of Grok (`ImageDescription: Signature: <base64>` in original JPEG downloads) and Ideogram (`Make: Ideogram AI`), Reve (`Software: Reve.art`) and the on-site generator of Civitai (`Artist: ai`), and the signed WebP chunk `CRFT` of Recraft (`{"signed_by": "recraft", ...}`)
 - the C2PA manifest of files that Claude produces in Anthropic's code execution sandbox and returns through the Files API (signed by Anthropic, action `com.anthropic.claude.provided`, no IPTC source type)
 - the C2PA manifest of Microsoft's Bing Image Creator, Designer and Azure OpenAI images (`c2pa.created` with the description `AI Generated Image`; the older manifests carry no IPTC source type)
 - metadata from the Stability AI API: the EXIF fields `Model: stability-diffusion` and `Software: stability.ai` (SDXL on Amazon Bedrock, v1 API) and the C2PA manifest of Stability's Content Credentials service, which carries no IPTC source type
-- the AIGC label required by the Chinese labeling standard GB 45438-2025 (JSON with `Label`, `ContentProducer`, `ProduceID` and so on, as PNG text chunk `AIGC`, in the XMP namespace `http://www.tc260.org.cn/ns/AIGC/1.0/` or in the EXIF comment; mandatory for providers in China since September 2025, for example Kling)
+- the AIGC label required by the Chinese labeling standard GB 45438-2025 (JSON with `Label`, `ContentProducer`, `ProduceID` and so on, as PNG text chunk `AIGC`, in the XMP namespace `http://www.tc260.org.cn/ns/AIGC/1.0/` or in the EXIF comment, also as an escaped JSON string as Alibaba Cloud writes it for Qwen-Image; mandatory for providers in China since September 2025, for example Kling)
 
 If a C2PA manifest declares the SynthID watermark (Google writes "Applied imperceptible SynthID watermark"), the badge reads "AI · SynthID".
 

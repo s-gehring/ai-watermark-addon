@@ -77,6 +77,13 @@ describe('detectAiMetadata', () => {
     expect(detectAiMetadata(jpegWith(`Exif\x00\x00UNICODE\x00${comment}`))).toBe('aigc-label');
   });
 
+  it('detects the AIGC label that Alibaba Cloud writes as an escaped JSON string', () => {
+    const escaped = '"{\\"Label\\":\\"1\\",\\n\\"ContentProducer\\":\\"001191330106MA2CFLDG4R10001\\",\\n\\"ProduceID\\":\\"R-6pVs\\"}"';
+    expect(detectAiMetadata(pngWith('AIGC', escaped))).toBe('aigc-label');
+    const xmp = `<rdf:Description xmlns:TC260="http://www.tc260.org.cn/ns/AIGC/1.0/" TC260:AIGC="${escaped.replaceAll('"', '&quot;')}"/>`;
+    expect(detectAiMetadata(jpegWith(xmp))).toBe('aigc-label');
+  });
+
   it('does not treat captions that mention AIGC as a label', () => {
     expect(detectAiMetadata(jpegWith('<dc:description>AIGC art, label: "1st place"</dc:description>'))).toBeNull();
   });
@@ -137,6 +144,13 @@ describe('detectAiMetadata', () => {
   it('does not treat captions with the words "AI Generated Image" as the Microsoft manifest', () => {
     expect(detectAiMetadata(jpegWith('<dc:description>AI Generated Image of a cat</dc:description>'))).toBeNull();
     expect(detectAiMetadata(pngWith('Description', 'AI Generated Image'))).toBeNull();
+  });
+
+  it('detects the signed WebP chunk written by Recraft', () => {
+    const json = '{"signed_by": "recraft", "signature_b64": "j48li8DxAcYk==", "signing_algo": "Ed25519", "generation_timestamp": 1784115577}';
+    const webp = `RIFF\x00\x00\x00\x00WEBPVP8X\x0a\x00\x00\x00....CRFT${String.fromCharCode(json.length)}\x00\x00\x00${json}`;
+    expect(detectAiMetadata(latin1(webp))).toBe('recraft');
+    expect(detectAiMetadata(jpegWith('<dc:description>{"signed_by": "recraft"}</dc:description>'))).toBeNull();
   });
 
   it('does not treat ordinary prose about sampling as generator parameters', () => {
