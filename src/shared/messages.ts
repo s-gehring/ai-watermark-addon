@@ -11,7 +11,8 @@ export type MetadataReason =
   | 'ideogram'
   | 'aigc-label'
   | 'civitai'
-  | 'reve';
+  | 'reve'
+  | 'claude';
 
 export type SynthIdProvider = 'google' | 'openai';
 
