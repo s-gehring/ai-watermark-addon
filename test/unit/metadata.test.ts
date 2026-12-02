@@ -118,6 +118,17 @@ describe('detectAiMetadata', () => {
     expect(detectAiMetadata(jpegWith('<dc:description>Made after reading Reve.art</dc:description>'))).toBeNull();
   });
 
+  it('detects the C2PA action written by the Anthropic Files API', () => {
+    const manifest = 'jumdc2pa.actions.v2factionkc2pa.openedjparameters....com.anthropic.claude.providedjparametersx\x1ecom.anthropic.origin-confidencegunknownmsoftwareAgentdnamefClaude';
+    expect(detectAiMetadata(pngWith('caBX', manifest))).toBe('claude');
+    expect(detectAiMetadata(jpegWith(manifest))).toBe('claude');
+  });
+
+  it('does not treat other Anthropic strings or prose about the action as the Claude manifest', () => {
+    expect(detectAiMetadata(pngWith('caBX', 'jumdc2pa..claim_generator_infodnameoAnthropic Files'))).toBeNull();
+    expect(detectAiMetadata(jpegWith('<dc:description>Claude provided this file</dc:description>'))).toBeNull();
+  });
+
   it('does not treat ordinary prose about sampling as generator parameters', () => {
     expect(detectAiMetadata(pngWith('Description', 'Steps to take when sampling soil'))).toBeNull();
   });
