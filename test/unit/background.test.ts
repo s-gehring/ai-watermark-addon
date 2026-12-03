@@ -6,7 +6,6 @@ const WORKER_LOST = vi.hoisted(() => Symbol('worker lost'));
 const settings = vi.hoisted(() => ({ changed: (_: { checkMetadata: boolean; checkWatermark: boolean }) => {} }));
 
 vi.mock('../../src/background/inference', () => ({ prepare, WORKER_LOST }));
-vi.mock('../../src/background/tab-stats', () => ({ forgetTab: vi.fn(), updateTabStats: vi.fn(async () => {}) }));
 vi.mock('../../src/background/platform-lookup', () => ({ PlatformLookup: class {} }));
 vi.mock('../../src/shared/settings', () => ({
   loadSettings: async () => ({ checkMetadata: true, checkWatermark: true }),
@@ -78,7 +77,7 @@ beforeEach(async () => {
     },
     runtime: { onMessage: { addListener: (listener: typeof onMessage) => (onMessage = listener) } },
   });
-  await import('../../src/background/index');
+  await import('../../src/background/engine');
 });
 
 afterEach(() => vi.unstubAllGlobals());

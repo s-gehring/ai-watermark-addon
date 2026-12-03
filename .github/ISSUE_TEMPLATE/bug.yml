@@ -17,13 +17,13 @@ body:
   - type: input
     id: version
     attributes:
-      label: Firefox and add-on version
-      placeholder: Firefox 143 on Windows 11, add-on 0.1.0
+      label: Browser and add-on version
+      placeholder: Firefox 143 or Chrome 158 on Windows 11, add-on 0.1.0
     validations:
       required: true
   - type: textarea
     id: console
     attributes:
       label: Errors
-      description: Errors from the browser console or from about:debugging → Inspect, if any.
+      description: Errors from the browser console or from about:debugging → Inspect (Firefox) or chrome://extensions → "Inspect views" (Chrome), if any.
       render: text

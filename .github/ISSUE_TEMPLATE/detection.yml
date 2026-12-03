@@ -42,5 +42,5 @@ body:
   - type: input
     id: version
     attributes:
-      label: Firefox and add-on version
-      placeholder: Firefox 143, add-on 0.1.0
+      label: Browser and add-on version
+      placeholder: Firefox 143 or Chrome 158, add-on 0.1.0

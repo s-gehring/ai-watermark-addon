@@ -1,3 +1,4 @@
+import { createHash, generateKeyPairSync } from 'node:crypto';
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -7,7 +8,8 @@ import { fileURLToPath } from 'node:url';
 import { download } from 'geckodriver';
 import sharp from 'sharp';
 import * as ort from 'onnxruntime-node';
-import { Builder, until } from 'selenium-webdriver';
+import { Builder, logging, until, type WebDriver } from 'selenium-webdriver';
+import chromium from 'selenium-webdriver/chrome.js';
 import firefox from 'selenium-webdriver/firefox.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import model from '../../model.json';
@@ -17,7 +19,8 @@ import { fft } from '../../src/background/synthid';
 
 const ADDON_ID = 'ai-watermark-addon@s-gehring.github.io';
 const ADDON_UUID = '6f0c3a52-9a51-4c1e-8f7e-2f6f5d1b7a10';
-const DIST = fileURLToPath(new URL('../../dist', import.meta.url));
+const BROWSER = process.env.E2E_BROWSER === 'chrome' ? 'chrome' : 'firefox';
+const DIST = fileURLToPath(new URL(`../../dist/${BROWSER}`, import.meta.url));
 const IDLE_TIMEOUT_PREF = 'extensions.background.idle.timeout';
 const HANGS_ON_WEBGPU = `if (!self.location.search.includes('backend=wasm')) {
   self.addEventListener('message', (event) => { if (event.data.command === 'score') event.stopImmediatePropagation(); });
@@ -152,6 +155,7 @@ const PAGE = `<!doctype html>
 
 const SHADOW_PAGE = `<!doctype html>
 <html><head><meta charset="utf-8"><style>.host { display: block; width: 320px; height: 240px; }</style></head><body>
+  <svg width="24" height="24"><circle cx="12" cy="12" r="10"></circle></svg>
   <div id="open" class="host"></div>
   <div id="closed" class="host"></div>
   <div id="nested" class="host"></div>
@@ -256,7 +260,51 @@ const variantsPage = (foreignOrigin: string) => `<!doctype html>
 
 let server: Server;
 let origin: string;
-let driver: firefox.Driver;
+let driver: WebDriver;
+let extensionOrigin = `moz-extension://${ADDON_UUID}`;
+const chromeCopies: string[] = [];
+
+function chromeExtension(source: string): { dir: string; origin: string } {
+  const dir = mkdtempSync(join(tmpdir(), 'ai-watermark-chrome-'));
+  chromeCopies.push(dir);
+  cpSync(source, dir, { recursive: true });
+  const key = generateKeyPairSync('rsa', { modulusLength: 2048 }).publicKey.export({ type: 'spki', format: 'der' });
+  const id = [...createHash('sha256').update(key).digest('hex').slice(0, 32)].map((digit) => String.fromCharCode(97 + parseInt(digit, 16))).join('');
+  const manifest = JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8'));
+  writeFileSync(join(dir, 'manifest.json'), JSON.stringify({ ...manifest, key: key.toString('base64') }));
+  return { dir, origin: `chrome-extension://${id}` };
+}
+
+async function startChrome(source: string): Promise<WebDriver> {
+  const { dir, origin: base } = chromeExtension(source);
+  extensionOrigin = base;
+  process.env.SE_FORCE_BROWSER_DOWNLOAD = 'true';
+  const prefs = new logging.Preferences();
+  prefs.setLevel(logging.Type.BROWSER, logging.Level.ALL);
+  const options = new chromium.Options();
+  options.addArguments('--headless=new', '--window-size=1200,1400', `--load-extension=${dir}`);
+  if (process.platform === 'linux') options.addArguments('--no-sandbox');
+  options.setBrowserVersion('stable');
+  options.setLoggingPrefs(prefs);
+  return new Builder().forBrowser('chrome').setChromeOptions(options).build();
+}
+
+async function startFirefox(): Promise<WebDriver> {
+  const options = new firefox.Options()
+    .addArguments('-headless')
+    .windowSize({ width: 1200, height: 1400 })
+    .setPreference('extensions.webextensions.uuids', JSON.stringify({ [ADDON_ID]: ADDON_UUID }));
+  const started = (await new Builder()
+    .forBrowser('firefox')
+    .setFirefoxOptions(options)
+    .setFirefoxService(new firefox.ServiceBuilder(await download()).addArguments('--allow-system-access'))
+    .build()) as firefox.Driver;
+  await started.installAddon(DIST, true);
+  return started;
+}
+
+const firefoxDriver = () => driver as firefox.Driver;
+const setContext = (context: firefox.Context) => firefoxDriver().setContext(context);
 
 beforeAll(async () => {
   const plain = await photoLikeJpeg();
@@ -309,21 +357,13 @@ beforeAll(async () => {
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 
-  const options = new firefox.Options()
-    .addArguments('-headless')
-    .windowSize({ width: 1200, height: 1400 })
-    .setPreference('extensions.webextensions.uuids', JSON.stringify({ [ADDON_ID]: ADDON_UUID }));
-  driver = (await new Builder()
-    .forBrowser('firefox')
-    .setFirefoxOptions(options)
-    .setFirefoxService(new firefox.ServiceBuilder(await download()).addArguments('--allow-system-access'))
-    .build()) as firefox.Driver;
-  await driver.installAddon(DIST, true);
-}, 120_000);
+  driver = BROWSER === 'chrome' ? await startChrome(DIST) : await startFirefox();
+}, 180_000);
 
 afterAll(async () => {
   await driver?.quit();
   server?.close();
+  for (const dir of chromeCopies) rmSync(dir, { recursive: true, force: true });
 });
 
 interface BadgeInfo {
@@ -343,7 +383,12 @@ interface TabStats {
 }
 
 async function openExtensionPage(path: string): Promise<void> {
-  await driver.setContext(firefox.Context.CHROME);
+  if (BROWSER === 'chrome') {
+    await driver.switchTo().newWindow('tab');
+    await driver.get(`${extensionOrigin}/${path}`);
+    return;
+  }
+  await setContext(firefox.Context.CHROME);
   await driver.executeScript(
     (url: string) => {
       const g = globalThis as unknown as {
@@ -355,15 +400,22 @@ async function openExtensionPage(path: string): Promise<void> {
       const { gBrowser } = g.Services.wm.getMostRecentWindow('navigator:browser');
       gBrowser.selectedTab = gBrowser.addTab(url, { triggeringPrincipal: g.Services.scriptSecurityManager.getSystemPrincipal() });
     },
-    `moz-extension://${ADDON_UUID}/${path}`,
+    `${extensionOrigin}/${path}`,
   );
-  await driver.setContext(firefox.Context.CONTENT);
+  await setContext(firefox.Context.CONTENT);
   await driver.wait(async () => (await driver.getAllWindowHandles()).length > 1, 10_000);
   await driver.switchTo().window((await driver.getAllWindowHandles()).at(-1)!);
 }
 
 async function contentScriptErrors(): Promise<string[]> {
-  await driver.setContext(firefox.Context.CHROME);
+  if (BROWSER === 'chrome') {
+    const entries = await driver.manage().logs().get(logging.Type.BROWSER);
+    return entries
+      .filter((entry) => entry.level.value >= logging.Level.WARNING.value)
+      .map((entry) => entry.message)
+      .filter((message) => message.includes(`${extensionOrigin}/content.js`));
+  }
+  await setContext(firefox.Context.CHROME);
   try {
     return await driver.executeScript<string[]>((script: string) => {
       const g = globalThis as unknown as {
@@ -383,9 +435,9 @@ async function contentScriptErrors(): Promise<string[]> {
         });
       }
       return store.contentScriptErrors.splice(0);
-    }, `moz-extension://${ADDON_UUID}/content.js`);
+    }, `${extensionOrigin}/content.js`);
   } finally {
-    await driver.setContext(firefox.Context.CONTENT);
+    await setContext(firefox.Context.CONTENT);
   }
 }
 
@@ -407,7 +459,7 @@ async function visibleBadges(): Promise<BadgeInfo[]> {
 }
 
 async function setIdleTimeout(ms: number | null): Promise<void> {
-  await driver.setContext(firefox.Context.CHROME);
+  await setContext(firefox.Context.CHROME);
   try {
     await driver.executeScript(
       (pref: string, value: number | null) => {
@@ -419,19 +471,19 @@ async function setIdleTimeout(ms: number | null): Promise<void> {
       ms,
     );
   } finally {
-    await driver.setContext(firefox.Context.CONTENT);
+    await setContext(firefox.Context.CONTENT);
   }
 }
 
 async function backgroundState(): Promise<string> {
-  await driver.setContext(firefox.Context.CHROME);
+  await setContext(firefox.Context.CHROME);
   try {
     return await driver.executeScript<string>((id: string) => {
       const g = globalThis as unknown as { WebExtensionPolicy: { getByID(id: string): { extension: { backgroundState: string } } } };
       return g.WebExtensionPolicy.getByID(id).extension.backgroundState;
     }, ADDON_ID);
   } finally {
-    await driver.setContext(firefox.Context.CONTENT);
+    await setContext(firefox.Context.CONTENT);
   }
 }
 
@@ -854,17 +906,41 @@ describe('add-on whose model runs get no answer until the worker runs on WASM', 
     return { clean: await badgeCount('.badge.clean'), failed: await badgeCount('.badge.failed') };
   }
 
+  async function stopBackground(): Promise<void> {
+    if (BROWSER === 'firefox') {
+      await driver.wait(async () => (await backgroundState()) === 'stopped', 60_000);
+      return;
+    }
+    const pageHandle = await driver.getWindowHandle();
+    await openExtensionPage('options.html');
+    await driver.executeAsyncScript((done: () => void) => void chrome.offscreen.closeDocument().then(done));
+    await driver.close();
+    await driver.switchTo().window(pageHandle);
+  }
+
+  let main: [WebDriver, string];
+
   beforeAll(async () => {
     hanging = mkdtempSync(join(tmpdir(), 'ai-watermark-hanging-'));
     cpSync(DIST, hanging, { recursive: true });
     writeFileSync(join(hanging, 'worker.js'), HANGS_ON_WEBGPU + readFileSync(join(hanging, 'worker.js'), 'utf8'));
+    if (BROWSER === 'chrome') {
+      main = [driver, extensionOrigin];
+      driver = await startChrome(hanging);
+      return;
+    }
     await setIdleTimeout(15_000);
-    await driver.installAddon(hanging, true);
-  }, 60_000);
+    await firefoxDriver().installAddon(hanging, true);
+  }, 180_000);
 
   afterAll(async () => {
-    await setIdleTimeout(null);
-    await driver.installAddon(DIST, true);
+    if (BROWSER === 'chrome') {
+      await driver.quit();
+      [driver, extensionOrigin] = main;
+    } else {
+      await setIdleTimeout(null);
+      await firefoxDriver().installAddon(DIST, true);
+    }
     rmSync(hanging, { recursive: true, force: true });
   });
 
@@ -877,8 +953,8 @@ describe('add-on whose model runs get no answer until the worker runs on WASM', 
     expect(await results()).toEqual({ clean: 3, failed: 0 });
   }, 150_000);
 
-  it('goes straight to WASM after the background page was suspended', async () => {
-    await driver.wait(async () => (await backgroundState()) === 'stopped', 60_000);
+  it('goes straight to WASM after the background page was stopped', async () => {
+    await stopBackground();
     await addImage('?hanging=4');
     await driver.wait(async () => Object.values(await results()).reduce((sum, count) => sum + count) === 4, 30_000);
     expect(await results()).toEqual({ clean: 4, failed: 0 });

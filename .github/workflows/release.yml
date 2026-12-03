@@ -31,9 +31,13 @@ jobs:
       - run: npm test
       - run: npm run test:e2e
       - run: npm run lint
-      - name: Add the changelog to the AMO metadata
+      - name: Add the listing and the changelog to the AMO metadata
+        id: listing
         run: |
           prev=$(git describe --tags --abbrev=0 --match 'v*' "$GITHUB_REF_NAME^" 2>/dev/null || true)
+          changed() { [ -z "$prev" ] || ! git diff --quiet "$prev" "$GITHUB_REF_NAME" -- "$@"; }
+          if changed store docs/images/screenshot.jpg; then echo listing=changed >> "$GITHUB_OUTPUT"; fi
+          if changed store/listing.json docs/images/screenshot.jpg; then echo screenshots=changed >> "$GITHUB_OUTPUT"; fi
           if [ -n "$prev" ] && ! git diff --quiet "$prev" "$GITHUB_REF_NAME" -- RELEASE_NOTES.md; then
             cp RELEASE_NOTES.md release-notes.txt
           else
@@ -41,16 +45,54 @@ jobs:
               | sed -E '/^Release [0-9]/d; s/ \(#[0-9]+\)$//; s/^/- /' > release-notes.txt
           fi
           cat release-notes.txt
-          jq --rawfile notes release-notes.txt '.version.release_notes = {"en-US": ($notes | rtrimstr("\n"))}' \
-            amo-metadata.json > amo-metadata.release.json
+          node scripts/listing.mjs amo \
+            | jq --rawfile notes release-notes.txt '.version.release_notes = {"en-US": ($notes | rtrimstr("\n"))}' \
+            > amo-metadata.release.json
       - name: Submit to addons.mozilla.org
         env:
           WEB_EXT_API_KEY: ${{ secrets.AMO_JWT_ISSUER }}
           WEB_EXT_API_SECRET: ${{ secrets.AMO_JWT_SECRET }}
         run: |
           git archive --format=zip -o source.zip HEAD
-          npx web-ext sign --channel listed --source-dir dist --upload-source-code source.zip --amo-metadata amo-metadata.release.json --approval-timeout 0
+          npx web-ext sign --channel listed --source-dir dist/firefox --upload-source-code source.zip --amo-metadata amo-metadata.release.json --approval-timeout 0
+      - name: Update the screenshots on addons.mozilla.org
+        if: steps.listing.outputs.screenshots == 'changed'
+        env:
+          AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
+          AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+        run: node scripts/amo-previews.mjs
       - name: Create draft GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "$GITHUB_REF_NAME" --notes-file release-notes.txt
+        run: |
+          npx web-ext build --source-dir dist/chrome --filename "ai-watermark-$GITHUB_REF_NAME-chrome.zip" --overwrite-dest
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "$GITHUB_REF_NAME" --notes-file release-notes.txt \
+            "web-ext-artifacts/ai-watermark-$GITHUB_REF_NAME-chrome.zip"
+      - name: Render the Chrome Web Store listing
+        if: steps.listing.outputs.listing == 'changed'
+        run: |
+          node scripts/listing.mjs chrome chrome-web-store-listing
+          echo "::notice::The store listing changed. The Chrome Web Store has no API for it: copy the chrome-web-store-listing artifact into the developer dashboard."
+      - if: steps.listing.outputs.listing == 'changed'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: chrome-web-store-listing
+          path: chrome-web-store-listing
+
+  chrome:
+    needs: release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22
+      - name: Submit to the Chrome Web Store
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CWS_SERVICE_ACCOUNT_KEY: ${{ secrets.CWS_SERVICE_ACCOUNT_KEY }}
+          CWS_PUBLISHER_ID: ${{ vars.CWS_PUBLISHER_ID }}
+          CWS_EXTENSION_ID: ${{ vars.CWS_EXTENSION_ID }}
+        run: |
+          gh release download "$GITHUB_REF_NAME" --pattern "ai-watermark-$GITHUB_REF_NAME-chrome.zip"
+          node scripts/cws.mjs submit "ai-watermark-$GITHUB_REF_NAME-chrome.zip"

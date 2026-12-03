@@ -13,45 +13,72 @@ concurrency: release
 jobs:
   publish:
     runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Find draft releases
+        id: drafts
+        run: echo "tags=$(gh release list --limit 100 --json tagName,isDraft --jq '[.[] | select(.isDraft) | .tagName] | join(" ")')" >> "$GITHUB_OUTPUT"
+      - if: steps.drafts.outputs.tags != ''
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+          sparse-checkout: |
+            /scripts/
+            /src/manifest.json
+          sparse-checkout-cone-mode: false
+      - if: steps.drafts.outputs.tags != ''
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 22
-      - name: Publish draft releases approved on addons.mozilla.org
+      - name: Publish draft releases approved on addons.mozilla.org and the Chrome Web Store
+        if: steps.drafts.outputs.tags != ''
         env:
-          GH_TOKEN: ${{ github.token }}
           AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
           AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+          CWS_SERVICE_ACCOUNT_KEY: ${{ secrets.CWS_SERVICE_ACCOUNT_KEY }}
+          CWS_PUBLISHER_ID: ${{ vars.CWS_PUBLISHER_ID }}
+          CWS_EXTENSION_ID: ${{ vars.CWS_EXTENSION_ID }}
         run: |
           releases=$(gh release list --limit 100 --json tagName,isDraft)
           newest=$(jq -r '.[].tagName' <<<"$releases" | sort -V | tail -1)
           failed=0
           published=0
+          attach() {
+            local file=$1 status=0
+            shift
+            if grep -qxF "$file" <<<"$assets"; then return 0; fi
+            "$@" || status=$?
+            if [ "$status" = 0 ]; then gh release upload "$tag" "$file" || return 1; fi
+            return "$status"
+          }
           for tag in $(jq -r '.[] | select(.isDraft) | .tagName' <<<"$releases" | sort -V); do
-            xpi="ai-watermark-$tag.xpi"
-            status=0
-            node scripts/amo-download.mjs "${tag#v}" "$xpi" || status=$?
-            case "$status" in
-              0)
-                gh release upload "$tag" "$xpi"
-                gh release edit "$tag" --draft=false --latest=false
-                published=1
-                ;;
-              3) ;;
-              4)
-                if [ "$tag" != "$newest" ]; then
-                  echo "::notice::$tag is disabled on addons.mozilla.org and superseded by $newest, deleting its draft release"
-                  gh release delete "$tag" --yes
-                else
-                  echo "::error::$tag is disabled on addons.mozilla.org"
-                  failed=1
-                fi
-                ;;
-              *) failed=1 ;;
-            esac
+            assets=$(gh release view "$tag" --json assets --jq '.assets[].name')
+            firefox=0
+            attach "ai-watermark-$tag.xpi" node scripts/amo-download.mjs "${tag#v}" "ai-watermark-$tag.xpi" || firefox=$?
+            chrome=0
+            attach "ai-watermark-$tag.crx" node scripts/cws.mjs crx "${tag#v}" "ai-watermark-$tag.crx" || chrome=$?
+            for status in "$firefox" "$chrome"; do
+              case "$status" in 0 | 3 | 4) ;; *) failed=1 ;; esac
+            done
+            if [ "$firefox" = 0 ] && [ "$chrome" = 0 ]; then
+              gh release edit "$tag" --draft=false --latest=false
+              published=1
+            elif [ "$firefox" = 4 ] || [ "$chrome" = 4 ]; then
+              if [ "$firefox" = 4 ]; then
+                reason="is disabled on addons.mozilla.org"
+              else
+                reason="will not be published on the Chrome Web Store (rejected, cancelled, not submitted or superseded)"
+              fi
+              if [ "$tag" != "$newest" ]; then
+                echo "::notice::$tag $reason and superseded by $newest, deleting its draft release"
+                gh release delete "$tag" --yes
+              else
+                echo "::error::$tag $reason"
+                failed=1
+              fi
+            fi
           done
           if [ "$published" = 1 ]; then
             gh release edit "$(gh release list --limit 100 --exclude-drafts --json tagName --jq '.[].tagName' | sort -V | tail -1)" --latest

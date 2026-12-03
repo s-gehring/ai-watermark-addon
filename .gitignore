@@ -5,3 +5,4 @@ vendor/models
 .venv/
 __pycache__/
 tools/*/.cache
+chrome-web-store-listing/

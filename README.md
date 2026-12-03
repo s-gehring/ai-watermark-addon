@@ -3,8 +3,9 @@
 [![CI](https://github.com/s-gehring/ai-watermark-addon/actions/workflows/ci.yml/badge.svg)](https://github.com/s-gehring/ai-watermark-addon/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Firefox 140+](https://img.shields.io/badge/Firefox-140%2B-orange.svg)](https://www.mozilla.org/firefox/)
+[![Chrome 140+](https://img.shields.io/badge/Chrome-140%2B-blue.svg)](https://www.google.com/chrome/)
 
-A Firefox add-on that checks images on web pages for signs of AI generation and marks hits with a small badge. Everything runs locally in the browser: no image leaves your computer, and there is no API and no server.
+An add-on for Firefox and Chrome that checks images on web pages for signs of AI generation and marks hits with a small badge. Everything runs locally in the browser: no image leaves your computer, and there is no API and no server.
 
 ![Three images on a web page: a Gemini image marked "AI · SynthID" with the details panel open, a FLUX.2 image marked "AI 99 %" and a real photo with a green check mark](docs/images/screenshot.jpg)
 
@@ -43,12 +44,14 @@ Every [GitHub release](https://github.com/s-gehring/ai-watermark-addon/releases/
 
 Requires Firefox 140 or later, or Firefox for Android 142 or later.
 
+For Chrome 140 or later, every GitHub release also carries `ai-watermark-<version>-chrome.zip`. Unzip it, open `chrome://extensions`, switch on "Developer mode" and choose "Load unpacked" with the unzipped folder. This copy does not update itself.
+
 ## Privacy and permissions
 
 - All checks run locally in a Web Worker. The add-on sends no data to any third party and has no telemetry.
-- To read the original bytes of images from other domains, the add-on fetches each image a second time from the same URL, usually served from the browser cache. If the page offers a larger version of an image from the same site, it also loads that file for the metadata and watermark checks and, for small images, the model.
+- To read the original bytes of images from other domains, the add-on fetches each image a second time from the same URL. Firefox usually serves it from the browser cache; Chrome keeps the add-on's requests apart from the page's cache and downloads the image again. If the page offers a larger version of an image from the same site, it also loads that file for the metadata and watermark checks and, for small images, the model.
 - On pixiv and on Wikimedia pages the add-on asks the site itself for the AI labels of the images shown, usually with one request per page view. On DeviantArt it reads them from the page. This can be switched off in the settings.
-- `<all_urls>` is needed to find and fetch images on any page, `storage` to keep your settings.
+- `<all_urls>` is needed to find and fetch images on any page, `storage` to keep your settings. In Chrome, `offscreen` lets the add-on run its checks in a hidden extension page, because Chrome's background service worker cannot start a Web Worker.
 
 ## Build from source
 
@@ -57,8 +60,9 @@ Requires Node 22.
 ```bash
 npm ci
 npm run fetch-model   # downloads the model weights (30 MB) from Hugging Face and verifies the checksum
-npm run build         # builds to dist/
+npm run build         # builds to dist/firefox and dist/chrome
 npm start             # starts Firefox with the add-on
+npm run start:chrome  # starts Chrome with the add-on
 ```
 
 Tests, linting, releases, model evaluation and training, and rebuilding the SynthID templates are described in [docs/development.md](docs/development.md).
