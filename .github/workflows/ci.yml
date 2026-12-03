@@ -27,6 +27,7 @@ jobs:
       - run: npm run fetch-model
       - run: npm run test:e2e
       - run: npm run lint
+      - run: node scripts/listing.mjs amo > /dev/null && node scripts/listing.mjs chrome chrome-web-store-listing
       - run: npx web-ext build --source-dir dist/firefox --overwrite-dest
       - run: npx web-ext build --source-dir dist/chrome --filename "ai_watermark-{version}-chrome.zip" --overwrite-dest
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
