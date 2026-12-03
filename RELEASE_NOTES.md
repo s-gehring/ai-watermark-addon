@@ -1,8 +1,2 @@
-- Finds more AI images among thumbnails: when a page shows only a small preview, the classifier scores the larger version of the image.
-- Reads the AI labels of pixiv, DeviantArt and Wikimedia Commons and shows them as "AI · pixiv", "AI · DeviantArt" or "AI · Commons". This can be switched off in the settings.
-- Checks the uploaded file behind previews on Civitai and X and the 1024 px version on Flickr.
-- Finds Google's SynthID in more Gemini images that were recompressed or scaled down.
-- Runs the classifier on WebGPU on Apple Silicon Macs with Firefox 153 or newer, where a model run takes about a third of the time.
-- Shows results sooner after a page change and while scrolling: images in view on the tab in front are checked first, and a page that was left no longer holds up the others.
-- New option, off by default: a weaker "AI?" badge for images that score just below the threshold.
-- Fixes images that stayed without a result, a grey "?" on placeholders that a page swaps later and slow scanning on busy pages.
+- Reads more AI labels in image metadata: files from Claude, Bing Image Creator and Recraft, the Chinese AIGC label as Alibaba Cloud writes it (Qwen-Image, Wan) and the signature of Grok Imagine 2.0.
+- Fixes images that failed after the classifier hung: they are checked again on a new worker, and after a hang on WebGPU the add-on reliably switches to the CPU.
