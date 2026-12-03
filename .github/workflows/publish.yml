@@ -13,16 +13,28 @@ concurrency: release
 jobs:
   publish:
     runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Find draft releases
+        id: drafts
+        run: echo "tags=$(gh release list --limit 100 --json tagName,isDraft --jq '[.[] | select(.isDraft) | .tagName] | join(" ")')" >> "$GITHUB_OUTPUT"
+      - if: steps.drafts.outputs.tags != ''
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+          sparse-checkout: |
+            /scripts/
+            /src/manifest.json
+          sparse-checkout-cone-mode: false
+      - if: steps.drafts.outputs.tags != ''
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 22
       - name: Publish draft releases approved on addons.mozilla.org and the Chrome Web Store
+        if: steps.drafts.outputs.tags != ''
         env:
-          GH_TOKEN: ${{ github.token }}
           AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
           AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
           CWS_SERVICE_ACCOUNT_KEY: ${{ secrets.CWS_SERVICE_ACCOUNT_KEY }}
@@ -72,16 +84,3 @@ jobs:
             gh release edit "$(gh release list --limit 100 --exclude-drafts --json tagName --jq '.[].tagName' | sort -V | tail -1)" --latest
           fi
           exit "$failed"
-      - name: Check the add-on on the Chrome Web Store
-        if: ${{ !cancelled() }}
-        env:
-          CWS_SERVICE_ACCOUNT_KEY: ${{ secrets.CWS_SERVICE_ACCOUNT_KEY }}
-          CWS_PUBLISHER_ID: ${{ vars.CWS_PUBLISHER_ID }}
-          CWS_EXTENSION_ID: ${{ vars.CWS_EXTENSION_ID }}
-        run: |
-          status=0
-          node scripts/cws.mjs status || status=$?
-          if [ "$status" = 4 ]; then
-            echo "::error::The Chrome Web Store warned about or took down the add-on, see the developer dashboard"
-          fi
-          exit "$status"

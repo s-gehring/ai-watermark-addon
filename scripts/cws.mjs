@@ -40,8 +40,11 @@ async function accessToken() {
   return (await call(key.token_uri, { method: 'POST', body })).access_token;
 }
 
-const authorization = `Bearer ${await accessToken()}`;
-const api = (path, init = {}) => call(`${API}${path}`, { ...init, headers: { Authorization: authorization, ...init.headers } });
+let token;
+async function api(path, init = {}) {
+  token ??= await accessToken();
+  return call(`${API}${path}`, { ...init, headers: { Authorization: `Bearer ${token}`, ...init.headers } });
+}
 const fetchStatus = () => api(`/v2/${item}:fetchStatus`);
 const versionsOf = (revision) => revision?.distributionChannels?.map((channel) => channel.crxVersion).filter(Boolean) ?? [];
 
