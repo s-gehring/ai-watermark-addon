@@ -49,8 +49,8 @@ The Chrome Web Store has no API for the listing. When `store/` or the README scr
 The Chrome Web Store steps need a one-time setup:
 
 1. Register as a Chrome Web Store developer, upload the first Chrome ZIP in the developer dashboard and fill in the store listing and the privacy tab. The API cannot create the item.
-2. In a Google Cloud project, enable the Chrome Web Store API, create a service account without roles and a JSON key for it, and add the service account's email in the developer dashboard under Account.
-3. Under Settings → Secrets and variables → Actions, store the JSON key as the secret `CWS_SERVICE_ACCOUNT_KEY`, the publisher ID (dashboard, Publisher → Settings) as the variable `CWS_PUBLISHER_ID` and the item ID as the variable `CWS_EXTENSION_ID`.
+2. In a Google Cloud project, enable the Chrome Web Store API, create a service account without roles and a JSON key for it, and add the service account's email on the account page of the developer dashboard ("Service account").
+3. Under Settings → Secrets and variables → Actions, store the JSON key as the secret `CWS_SERVICE_ACCOUNT_KEY`, the publisher ID (on the same account page) as the variable `CWS_PUBLISHER_ID` and the item ID as the variable `CWS_EXTENSION_ID`.
 
 The package is about 39 MB (model, the WASM runtimes for WASM and WebGPU and SynthID templates), below the AMO limit of 200 MB.
 
