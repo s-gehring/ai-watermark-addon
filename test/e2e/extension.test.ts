@@ -283,6 +283,7 @@ async function startChrome(source: string): Promise<WebDriver> {
   prefs.setLevel(logging.Type.BROWSER, logging.Level.ALL);
   const options = new chromium.Options();
   options.addArguments('--headless=new', '--window-size=1200,1400', `--load-extension=${dir}`);
+  if (process.platform === 'linux') options.addArguments('--no-sandbox');
   options.setBrowserVersion('stable');
   options.setLoggingPrefs(prefs);
   return new Builder().forBrowser('chrome').setChromeOptions(options).build();
