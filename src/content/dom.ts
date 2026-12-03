@@ -1,8 +1,15 @@
 export const LAYER_TAG = 'ai-watermark-layer';
 
+type ShadowRoots = { openOrClosedShadowRoot(element: Element): ShadowRoot | null };
+
+const chromeShadowRoots = typeof browser === 'undefined' ? undefined : (browser as unknown as { dom?: ShadowRoots }).dom;
+
 export function shadowRootOf(element: Element): ShadowRoot | null {
   if (element.localName === LAYER_TAG) return null;
-  return (element as Element & { openOrClosedShadowRoot?: ShadowRoot | null }).openOrClosedShadowRoot ?? element.shadowRoot;
+  const firefoxRoot = (element as Element & { openOrClosedShadowRoot?: ShadowRoot | null }).openOrClosedShadowRoot;
+  if (firefoxRoot !== undefined) return firefoxRoot ?? element.shadowRoot;
+  const chromeRoot = element instanceof HTMLElement ? chromeShadowRoots?.openOrClosedShadowRoot(element) : null;
+  return chromeRoot ?? element.shadowRoot;
 }
 
 // Firefox returns null in a frame that has been removed from its page.

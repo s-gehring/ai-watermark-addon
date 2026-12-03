@@ -1,5 +1,7 @@
 # Accuracy
 
+The numbers apply to Firefox and Chrome alike. On 681 images from ten spot-the-AI quizzes and the evaluation set below (2026-12-03, Firefox 161, Chrome 158), both gave the same verdict for every image: 529 model scores, 122 metadata, 29 SynthID and 1 watermark hits. On WASM the model scores agree to 10⁻¹² in the logit, Chrome on WebGPU differs from WASM by at most 0.00013.
+
 ## Model
 
 Measured with `npm run eval` on 4,906 images. One half is used for calibration, the numbers below come from the other half.

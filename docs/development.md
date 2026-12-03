@@ -1,30 +1,31 @@
 # Development
 
-Requirements: Node 22 and Firefox. Python 3 only for the tools below.
+Requirements: Node 22 and Firefox. The Chrome tests download Chrome for Testing themselves. Python 3 only for the tools below.
 
 The evaluation, training and template tools download third-party datasets and YouTube thumbnails for local use. They are not part of this repository; their own licenses and terms apply to you when you run the tools.
 
 ```bash
 npm ci
 npm run fetch-model   # downloads the model to vendor/models/ and verifies its SHA-256
-npm run build         # builds to dist/
+npm run build         # builds to dist/firefox and dist/chrome (--target=firefox or --target=chrome for one)
 npm start             # starts Firefox with the add-on (web-ext run)
+npm run start:chrome  # starts Chrome with the add-on
 ```
 
 | Command | Purpose |
 |---|---|
 | `npm run watch` | rebuild on changes |
 | `npm test` | unit tests (Vitest) |
-| `npm run test:e2e` | builds and tests the add-on in headless Firefox (Selenium/geckodriver) |
+| `npm run test:e2e` | builds and tests the add-on in headless Firefox (Selenium/geckodriver), then in headless Chrome for Testing (chromedriver); `E2E_BROWSER=chrome npx vitest run test/e2e` runs only Chrome |
 | `npm run typecheck` | TypeScript check |
-| `npm run lint` | `web-ext lint` on `dist/`, fails on warnings |
-| `npm run package` | creates the ZIP in `web-ext-artifacts/` |
+| `npm run lint` | `web-ext lint` on `dist/firefox`, fails on warnings |
+| `npm run package` | creates the Firefox and the Chrome ZIP in `web-ext-artifacts/` |
 
 ## Release
 
-Release Firefox only installs add-ons signed by Mozilla. Without a signature, `dist/` can be loaded temporarily via `about:debugging` → "This Firefox" → "Load Temporary Add-on…" (pick `dist/manifest.json`), or permanently in Firefox Developer Edition or Nightly with `xpinstall.signatures.required = false`.
+Release Firefox only installs add-ons signed by Mozilla. Without a signature, `dist/firefox` can be loaded temporarily via `about:debugging` → "This Firefox" → "Load Temporary Add-on…" (pick `dist/firefox/manifest.json`), or permanently in Firefox Developer Edition or Nightly with `xpinstall.signatures.required = false`. Chrome loads `dist/chrome` via `chrome://extensions` → "Developer mode" → "Load unpacked".
 
-Releases are listed on addons.mozilla.org (AMO) and also published as GitHub releases by [`.github/workflows/release.yml`](../.github/workflows/release.yml) and [`.github/workflows/publish.yml`](../.github/workflows/publish.yml). To release:
+Releases are listed on addons.mozilla.org (AMO) and the Chrome Web Store and also published as GitHub releases by [`.github/workflows/release.yml`](../.github/workflows/release.yml) and [`.github/workflows/publish.yml`](../.github/workflows/publish.yml). To release:
 
 1. Raise `version` in `package.json`, write the release notes into [`RELEASE_NOTES.md`](../RELEASE_NOTES.md) and merge the change into `main`.
 2. Tag the merge commit and push the tag:
@@ -37,9 +38,17 @@ Releases are listed on addons.mozilla.org (AMO) and also published as GitHub rel
    git push origin v0.2.0
    ```
 
-The release workflow tests and lints the build, uploads it together with the source code and [`amo-metadata.json`](../amo-metadata.json) (categories, support URL, license) to AMO. The release notes on AMO come from `RELEASE_NOTES.md` if it changed since the previous tag, otherwise they list the subjects of all commits since then, without PR numbers and without the `Release x.y.z` commit. The workflow then creates a draft GitHub release with the same notes. AMO reviews the version, which can take a few days. Every night the publish workflow asks AMO about each draft release. Once the version is approved, it attaches the signed `.xpi` to the release, publishes it and marks the highest published release as latest. To check right away, start the publish workflow by hand under Actions → Publish → "Run workflow". If AMO disables a version and a newer release exists, for example because the newer version was uploaded during the review, the workflow deletes the draft release and keeps the tag. A disabled version without a newer release, for example after a rejection, makes the workflow fail until its draft release is deleted.
+The release workflow tests and lints the build, uploads it together with the source code and [`amo-metadata.json`](../amo-metadata.json) (categories, support URL, license) to AMO. The release notes on AMO come from `RELEASE_NOTES.md` if it changed since the previous tag, otherwise they list the subjects of all commits since then, without PR numbers and without the `Release x.y.z` commit. The workflow then creates a draft GitHub release with the same notes and attaches the Chrome ZIP. AMO reviews the version, which can take a few days. Every night the publish workflow asks AMO about each draft release. Once the version is approved, it attaches the signed `.xpi` to the release, publishes it and marks the highest published release as latest. To check right away, start the publish workflow by hand under Actions → Publish → "Run workflow". If AMO disables a version and a newer release exists, for example because the newer version was uploaded during the review, the workflow deletes the draft release and keeps the tag. A disabled version without a newer release, for example after a rejection, makes the workflow fail until its draft release is deleted.
 
-Firefox updates the add-on through AMO, also when it was installed from the `.xpi` of a GitHub release.
+A second job of the release workflow then uploads the Chrome ZIP of the draft release with [`scripts/cws.mjs`](../scripts/cws.mjs) to the Chrome Web Store and submits it for review. The store has no release notes per version, and Google publishes the version itself once it passes. The GitHub release does not wait for that review. Every night the publish workflow also asks the store about the add-on and fails while the latest version is rejected or the add-on is warned or taken down.
+
+Firefox updates the add-on through AMO, also when it was installed from the `.xpi` of a GitHub release. Chrome updates it through the Chrome Web Store, but not a copy loaded from the ZIP.
+
+The Chrome Web Store steps run only when the repository variable `CWS_EXTENSION_ID` is set. To set them up once:
+
+1. Register as a Chrome Web Store developer, upload the ZIP of the latest GitHub release in the developer dashboard and fill in the store listing and the privacy tab. The API cannot create the item.
+2. In a Google Cloud project, enable the Chrome Web Store API, create a service account without roles and a JSON key for it, and add the service account's email in the developer dashboard under Account.
+3. Under Settings → Secrets and variables → Actions, store the JSON key as the secret `CWS_SERVICE_ACCOUNT_KEY`, the publisher ID (dashboard, Publisher → Settings) as the variable `CWS_PUBLISHER_ID` and the item ID as the variable `CWS_EXTENSION_ID`.
 
 The package is about 39 MB (model, the WASM runtimes for WASM and WebGPU and SynthID templates), below the AMO limit of 200 MB.
 

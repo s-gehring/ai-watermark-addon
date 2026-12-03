@@ -57,3 +57,16 @@ jobs:
             gh release edit "$(gh release list --limit 100 --exclude-drafts --json tagName --jq '.[].tagName' | sort -V | tail -1)" --latest
           fi
           exit "$failed"
+      - name: Check the review on the Chrome Web Store
+        if: ${{ !cancelled() && vars.CWS_EXTENSION_ID != '' }}
+        env:
+          CWS_SERVICE_ACCOUNT_KEY: ${{ secrets.CWS_SERVICE_ACCOUNT_KEY }}
+          CWS_PUBLISHER_ID: ${{ vars.CWS_PUBLISHER_ID }}
+          CWS_EXTENSION_ID: ${{ vars.CWS_EXTENSION_ID }}
+        run: |
+          status=0
+          node scripts/cws.mjs status || status=$?
+          if [ "$status" = 4 ]; then
+            echo "::error::The Chrome Web Store rejected the latest version or flagged the add-on, see the developer dashboard"
+          fi
+          exit "$status"

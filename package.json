@@ -1,7 +1,7 @@
 {
   "name": "ai-watermark-addon",
   "version": "0.7.0",
-  "description": "Firefox add-on that checks larger images on web pages locally for AI generation and marks hits with an AI badge.",
+  "description": "Firefox and Chrome add-on that checks larger images on web pages locally for AI generation and marks hits with an AI badge.",
   "author": "Simon Gehring",
   "homepage": "https://github.com/s-gehring/ai-watermark-addon#readme",
   "repository": {
@@ -15,12 +15,13 @@
     "fetch-model": "node scripts/fetch-model.mjs",
     "build": "node build.mjs",
     "watch": "node build.mjs --watch",
-    "start": "web-ext run --source-dir dist",
+    "start": "web-ext run --source-dir dist/firefox",
+    "start:chrome": "web-ext run --target chromium --source-dir dist/chrome",
     "typecheck": "tsc",
     "test": "vitest run test/unit",
-    "test:e2e": "npm run build && vitest run test/e2e",
-    "lint": "web-ext lint --source-dir dist --warnings-as-errors",
-    "package": "npm run build && web-ext build --source-dir dist --overwrite-dest",
+    "test:e2e": "npm run build && vitest run test/e2e && E2E_BROWSER=chrome vitest run test/e2e",
+    "lint": "web-ext lint --source-dir dist/firefox --warnings-as-errors",
+    "package": "npm run build && web-ext build --source-dir dist/firefox --overwrite-dest && web-ext build --source-dir dist/chrome --filename \"ai_watermark-{version}-chrome.zip\" --overwrite-dest",
     "eval": "node tools/eval/eval-models.mjs"
   },
   "license": "MIT",
