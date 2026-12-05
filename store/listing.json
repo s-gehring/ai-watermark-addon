@@ -6,8 +6,8 @@
       "image": "docs/images/screenshot.jpg",
       "background": "#f6f5f1",
       "caption": {
-        "en": "A Gemini image detected by its SynthID watermark, a FLUX.2 image flagged by the model and a real photo without findings. River photo: DOCCI by Google, CC BY 4.0.",
-        "de": "Ein Gemini-Bild, erkannt am SynthID-Wasserzeichen, ein FLUX.2-Bild, markiert vom Modell, und ein echtes Foto ohne Befund. Flussfoto: DOCCI von Google, CC BY 4.0."
+        "en": "An AI image detected by its invisible watermark, an AI image flagged by the model and a real photo without findings. River photo: DOCCI by Google, CC BY 4.0.",
+        "de": "Ein AI-Bild, erkannt am unsichtbaren Wasserzeichen, ein AI-Bild, markiert vom Modell, und ein echtes Foto ohne Befund. Flussfoto: DOCCI von Google, CC BY 4.0."
       }
     }
   ]
