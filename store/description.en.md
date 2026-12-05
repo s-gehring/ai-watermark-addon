@@ -1,4 +1,4 @@
-AI Watermark checks images on the web pages you visit for signs of AI generation and marks hits with a small badge. Hover over a badge to see what was found.
+AI Watermark checks images on web pages for signs of AI generation and marks hits with a small badge. Hovering over a badge shows what was found.
 
 **What it checks**
 Every image whose shorter side is at least 200 px goes through up to three checks:

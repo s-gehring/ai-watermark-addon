@@ -1,4 +1,4 @@
-AI Watermark prüft Bilder auf den Webseiten, die Sie besuchen, auf Anzeichen von AI-Generierung und markiert Treffer mit einem kleinen Badge. Wenn Sie mit der Maus über ein Badge fahren, sehen Sie, was gefunden wurde.
+AI Watermark prüft Bilder auf Webseiten auf Anzeichen von AI-Generierung und markiert Treffer mit einem kleinen Badge. Beim Darüberfahren mit der Maus zeigt das Badge, was gefunden wurde.
 
 **Was geprüft wird**
 Jedes Bild, dessen kürzere Seite mindestens 200 px misst, durchläuft bis zu drei Prüfungen:
