@@ -32,8 +32,12 @@ The three checks below wait up to 0.8 s for the label. A label that arrives in t
 Badge "AI · Metadata". A metadata hit is treated as certain. Detected labels:
 
 - IPTC Digital Source Type `trainedAlgorithmicMedia` or `compositeWithTrainedAlgorithmicMedia` in XMP or in C2PA manifests (OpenAI, Google, Adobe Firefly, Midjourney, Amazon Bedrock and others)
+- the AI fields that IPTC Photo Metadata 2025.1 added (`Iptc4xmpExt:AISystemUsed`, `AISystemVersionUsed`, `AIPromptInformation`, `AIPromptWriterName`) with a value, in XMP or in C2PA manifests
+- the IPTC credit lines `Made with Google AI`, `Edited with Google AI` (Google) and `Apple Photos Clean Up` (Apple), in XMP or IPTC-IIM; they usually come with the IPTC source type, but count on their own if only the credit survives
+- the Galaxy AI marker that Samsung phones append after the image data (`"genAIType"` with a value other than 0 in the `PEg_Info` or `PhotoEditor_Re_Edit_Data` entry of Samsung's trailer), written by Generative Edit, Sketch to Image, Portrait Studio and other Galaxy AI tools
+- the C2PA manifest of Dreamina (ByteDance), whose claim generator `Dreamina/<version>` carries no IPTC source type
 - Stable Diffusion generation parameters (A1111/Forge), ComfyUI graphs (the `prompt` chunk with sampler, loader or text encoder nodes, the `workflow` chunk, or the same JSON in the EXIF user comment), NovelAI, InvokeAI
-- EXIF tags of Grok (`ImageDescription: Signature: <base64>` in original JPEG downloads) and Ideogram (`Make: Ideogram AI`), Reve (`Software: Reve.art`) and the on-site generator of Civitai (`Artist: ai`), and the signed WebP chunk `CRFT` of Recraft (`{"signed_by": "recraft", ...}`)
+- EXIF tags of Grok (`ImageDescription: Signature: <base64>` in original JPEG downloads) and Ideogram (`Make: Ideogram AI`), Reve (`Software: Reve.art` in EXIF, `CreatorTool: reve.com` in XMP) and the on-site generator of Civitai (`Artist: ai`), and the signed WebP chunk `CRFT` of Recraft (`{"signed_by": "recraft", ...}`)
 - the C2PA manifest of files that Claude produces in Anthropic's code execution sandbox and returns through the Files API (signed by Anthropic, action `com.anthropic.claude.provided`, no IPTC source type)
 - the C2PA manifest of Microsoft's Bing Image Creator, Designer and Azure OpenAI images (`c2pa.created` with the description `AI Generated Image`; the older manifests carry no IPTC source type)
 - metadata from the Stability AI API: the EXIF fields `Model: stability-diffusion` and `Software: stability.ai` (SDXL on Amazon Bedrock, v1 API) and the C2PA manifest of Stability's Content Credentials service, which carries no IPTC source type

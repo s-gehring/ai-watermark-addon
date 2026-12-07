@@ -20,6 +20,8 @@
   "reason_microsoft": { "message": "AI-generated with Microsoft (Bing Image Creator, Designer) according to the image metadata." },
   "reason_recraft": { "message": "Created with Recraft according to the image metadata." },
   "reason_claude": { "message": "AI-generated with Claude (Anthropic) according to the image metadata." },
+  "reason_samsung": { "message": "Created or edited with Galaxy AI (Samsung) according to the image metadata." },
+  "reason_dreamina": { "message": "Created with Dreamina (ByteDance) according to the image metadata." },
   "platform_pixiv": { "message": "Marked as AI-generated on pixiv." },
   "platform_deviantart": { "message": "Marked as created with AI tools on DeviantArt." },
   "platform_commons": { "message": "Filed under AI-generated images on Wikimedia Commons." },

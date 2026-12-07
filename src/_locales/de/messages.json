@@ -20,6 +20,8 @@
   "reason_microsoft": { "message": "Laut Bild-Metadaten mit Microsoft (Bing Image Creator, Designer) KI-generiert." },
   "reason_recraft": { "message": "Laut Bild-Metadaten mit Recraft erstellt." },
   "reason_claude": { "message": "Laut Bild-Metadaten mit Claude (Anthropic) KI-generiert." },
+  "reason_samsung": { "message": "Laut Bild-Metadaten mit Galaxy AI (Samsung) erstellt oder bearbeitet." },
+  "reason_dreamina": { "message": "Laut Bild-Metadaten mit Dreamina (ByteDance) erstellt." },
   "platform_pixiv": { "message": "Auf pixiv als AI-generiert gekennzeichnet." },
   "platform_deviantart": { "message": "Auf DeviantArt als mit AI-Werkzeugen erstellt gekennzeichnet." },
   "platform_commons": { "message": "Auf Wikimedia Commons unter AI-generierten Bildern einsortiert." },

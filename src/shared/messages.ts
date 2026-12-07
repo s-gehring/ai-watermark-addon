@@ -14,7 +14,9 @@ export type MetadataReason =
   | 'reve'
   | 'claude'
   | 'microsoft'
-  | 'recraft';
+  | 'recraft'
+  | 'samsung'
+  | 'dreamina';
 
 export type SynthIdProvider = 'google' | 'openai';
 

@@ -8,13 +8,21 @@ const EXIF_REGION = 512 * 1024;
 const QUOTE = '\\\\?(?:"|&quot;)';
 const AIGC_LABEL = new RegExp(`AIGC[\\s\\S]{0,256}?${QUOTE}Label${QUOTE}\\s*:\\s*${QUOTE}?[123]\\b`);
 
+const IPTC_AI_FIELD = /(?<!<\/)Iptc4xmpExt:AI(?:SystemUsed|SystemVersionUsed|PromptInformation|PromptWriterName)(?:\s*=\s*"|"?\s*:\s*"|>\s*(?:<rdf:(?:Alt|Bag|Seq)>\s*<rdf:li[^>]*>\s*)?|[\x61-\x77]|\x78[\s\S])[^\s"<]/;
+const CREDIT = '(?:photoshop:Credit(?:="|>)|\\x1c\\x02n[\\s\\S]{2})';
+const SAMSUNG_GENAI = /(?:PEg_Info|PhotoEditor_Re_Edit_Data)[\s\S]{0,16384}?"genAIType"\s*:\s*[1-9]/;
+
 const COMFYUI = /"class_type"\s*:\s*"(?:[^"]*Sampler[^"]*|CLIPTextEncode|CheckpointLoader\w*|UNETLoader|VAEDecode)"/;
 const COMFYUI_WORKFLOW = /"last_node_id"\s*:\s*\d+\s*,\s*"last_link_id"\s*:\s*\d+/;
 
 const PATTERNS: ReadonlyArray<[MetadataReason, RegExp]> = [
   ['synthid', /c2pa\.\w+[\s\S]{0,80}?\bSynthID\b/],
+  ['samsung', SAMSUNG_GENAI],
   ['ai-edited', /compositeWithTrainedAlgorithmicMedia/],
   ['ai-generated', /\btrainedAlgorithmicMedia/],
+  ['ai-generated', IPTC_AI_FIELD],
+  ['ai-generated', new RegExp(`${CREDIT}Made with Google AI`)],
+  ['ai-edited', new RegExp(`${CREDIT}(?:Edited with Google AI|Apple Photos Clean Up)`)],
   ['stable-diffusion', /parameters\x00[\s\S]{0,16384}?Steps: \d+,\s*Sampler: /],
   ['comfyui', COMFYUI],
   ['comfyui', COMFYUI_WORKFLOW],
@@ -25,7 +33,7 @@ const PATTERNS: ReadonlyArray<[MetadataReason, RegExp]> = [
   ['ideogram', /Ideogram AI\x00/],
   ['aigc-label', AIGC_LABEL],
   ['civitai', /\x3b\x01\x02\x00\x03\x00\x00\x00ai\x00\x00/],
-  ['reve', /Reve\.art\x00/],
+  ['reve', /Reve\.art\x00|xmp:CreatorTool(?:="|>)reve\.com["<]/],
   ['claude', /com\.anthropic\.claude\.provided/],
   ['microsoft', /descriptionrAI Generated Image/],
   ['recraft', /CRFT[\s\S]{4}\{"signed_by": "recraft"/],
@@ -45,6 +53,7 @@ export function detectAiMetadata(bytes: Uint8Array): MetadataReason | null {
   for (const [reason, pattern] of PATTERNS) {
     if (pattern.test(text)) return reason;
   }
+  if (text.includes('Dreamina/') && /c2pa/.test(text) && /Dreamina\/\d+\.\d/.test(text)) return 'dreamina';
   const exifText = text.slice(0, EXIF_REGION).replaceAll('\x00', '');
   if (/Steps: \d+,\s*Sampler: /.test(exifText)) return 'stable-diffusion';
   if (AIGC_LABEL.test(exifText)) return 'aigc-label';

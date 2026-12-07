@@ -154,6 +154,61 @@ describe('detectAiMetadata', () => {
     expect(detectAiMetadata(jpegWith('<dc:description>{"signed_by": "recraft"}</dc:description>'))).toBeNull();
   });
 
+  it('detects the Galaxy AI marker that Samsung appends after the image data', () => {
+    const trailer = '\x00\x00\x91\x0d\x08\x00\x00\x00PEg_Info{"genImageVersion":"v1","connectorType":"srvg","genAIType":8}SEFHk\x00\x00\x00\x01SEFT';
+    expect(detectAiMetadata(latin1(`\x89PNG\r\n\x1a\n....IDAT....IEND\xaeB\x60\x82${trailer}`))).toBe('samsung');
+    const reEdit = 'PhotoEditor_Re_Edit_Data{"version":3,"filters":[],"genAIType":1,"tools":[]}SEFH';
+    expect(detectAiMetadata(latin1(`\xff\xd8\xff\xdb...image data...\xff\xd9${reEdit}`))).toBe('samsung');
+  });
+
+  it('does not treat Samsung edits without a generative AI tool as AI', () => {
+    const trailer = 'PEg_Info{"genImageVersion":"v1","genAIType":0}SEFH';
+    expect(detectAiMetadata(latin1(`\xff\xd8\xff\xdb...image data...\xff\xd9${trailer}`))).toBeNull();
+    expect(detectAiMetadata(jpegWith('<dc:description>"genAIType": 2</dc:description>'))).toBeNull();
+  });
+
+  it('detects the AI fields of IPTC Photo Metadata 2025.1 in XMP and C2PA', () => {
+    expect(detectAiMetadata(jpegWith('<rdf:Description Iptc4xmpExt:AISystemUsed="Leonardo.Ai Phoenix"/>'))).toBe('ai-generated');
+    const prompt = '<Iptc4xmpExt:AIPromptInformation><rdf:Alt><rdf:li xml:lang="x-default">a lighthouse at dusk</rdf:li></rdf:Alt></Iptc4xmpExt:AIPromptInformation>';
+    expect(detectAiMetadata(jpegWith(prompt))).toBe('ai-generated');
+    expect(detectAiMetadata(jpegWith('<Iptc4xmpExt:AISystemVersionUsed>4.1</Iptc4xmpExt:AISystemVersionUsed>'))).toBe('ai-generated');
+    expect(detectAiMetadata(pngWith('caBX', 'jumdc2pa..stds.iptc..xIptc4xmpExt:AISystemUsedfKrea 1'))).toBe('ai-generated');
+    expect(detectAiMetadata(pngWith('caBX', '{"Iptc4xmpExt:AISystemUsed": "Krea 1"}'))).toBe('ai-generated');
+  });
+
+  it('does not treat empty IPTC AI fields as a label', () => {
+    expect(detectAiMetadata(jpegWith('<rdf:Description Iptc4xmpExt:AISystemUsed=""/>'))).toBeNull();
+    expect(detectAiMetadata(jpegWith('<Iptc4xmpExt:AISystemUsed/>'))).toBeNull();
+    expect(detectAiMetadata(jpegWith('<Iptc4xmpExt:AIPromptInformation><rdf:Alt/></Iptc4xmpExt:AIPromptInformation>'))).toBeNull();
+  });
+
+  it('detects the IPTC credit lines of Google AI and Apple Clean Up in XMP and IPTC-IIM', () => {
+    expect(detectAiMetadata(jpegWith('<rdf:Description photoshop:Credit="Made with Google AI"/>'))).toBe('ai-generated');
+    expect(detectAiMetadata(jpegWith('<photoshop:Credit>Edited with Google AI</photoshop:Credit>'))).toBe('ai-edited');
+    expect(detectAiMetadata(jpegWith('Photoshop 3.0\x008BIM\x04\x04\x00\x00\x00\x00\x00\x18\x1c\x02n\x00\x15Apple Photos Clean Up'))).toBe('ai-edited');
+  });
+
+  it('does not treat captions that mention Google AI or Clean Up as a credit line', () => {
+    expect(detectAiMetadata(jpegWith('<dc:description>Made with Google AI? No, a real photo.</dc:description>'))).toBeNull();
+    expect(detectAiMetadata(jpegWith('<dc:description>Before Apple Photos Clean Up</dc:description>'))).toBeNull();
+  });
+
+  it('detects Reve in the XMP creator tool', () => {
+    expect(detectAiMetadata(jpegWith('<rdf:Description xmp:CreatorTool="reve.com"/>'))).toBe('reve');
+    expect(detectAiMetadata(jpegWith('<xmp:CreatorTool>reve.com</xmp:CreatorTool>'))).toBe('reve');
+    expect(detectAiMetadata(jpegWith('<rdf:Description xmp:CreatorTool="reve.com.example editor"/>'))).toBeNull();
+  });
+
+  it('detects the claim generator of Dreamina in C2PA manifests', () => {
+    const manifest = 'jumdc2pa..claim_generatornDreamina/7.5.0....issuerqBytedance Pte. Ltd.factionkc2pa.created';
+    expect(detectAiMetadata(pngWith('caBX', manifest))).toBe('dreamina');
+  });
+
+  it('does not treat a mention of Dreamina outside C2PA as its manifest', () => {
+    expect(detectAiMetadata(jpegWith('<dc:description>Tried Dreamina/2.0 today</dc:description>'))).toBeNull();
+    expect(detectAiMetadata(pngWith('caBX', 'jumdc2pa..claim_generatoriDreamina'))).toBeNull();
+  });
+
   it('does not treat ordinary prose about sampling as generator parameters', () => {
     expect(detectAiMetadata(pngWith('Description', 'Steps to take when sampling soil'))).toBeNull();
   });
