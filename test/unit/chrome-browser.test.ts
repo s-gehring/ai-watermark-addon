@@ -60,6 +60,13 @@ describe('browser on Chrome', () => {
     expect(sendMessage.mock.calls.map(([message]) => message.type)).toEqual(['classify', 'start-engine', 'classify']);
   });
 
+  it('fails a check that gets no answer from the started engine either', async () => {
+    sendMessage.mockResolvedValue(undefined);
+
+    await expect(browser.runtime.sendMessage({ type: 'classify', url: 'https://a.test/1.jpg' })).rejects.toThrow('no answer');
+    expect(sendMessage.mock.calls.map(([message]) => message.type)).toEqual(['classify', 'start-engine', 'classify']);
+  });
+
   it('sends a notice once even when nobody answers it', async () => {
     sendMessage.mockRejectedValue(new Error('The message port closed before a response was received.'));
 

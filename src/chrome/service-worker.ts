@@ -9,17 +9,20 @@ const RELAYS: Record<RelayCall, (...args: any[]) => Promise<unknown>> = {
   'storage.session.set': (items) => browser.storage.session.set(items),
 };
 
-let creating: Promise<void> | null = null;
+let starting: Promise<void> | null = null;
 
-async function startEngine(): Promise<void> {
+async function openOffscreenPage(): Promise<void> {
   const url = browser.runtime.getURL(OFFSCREEN_PAGE);
   const open = await chrome.runtime.getContexts({ contextTypes: ['OFFSCREEN_DOCUMENT'], documentUrls: [url] });
   if (open.length) return;
-  creating ??= chrome.offscreen
-    .createDocument({ url: OFFSCREEN_PAGE, reasons: ['WORKERS'], justification: 'Runs the image checks in a web worker.' })
+  await chrome.offscreen.createDocument({ url: OFFSCREEN_PAGE, reasons: ['WORKERS'], justification: 'Runs the image checks in a web worker.' });
+}
+
+function startEngine(): Promise<void> {
+  starting ??= openOffscreenPage()
     .catch((error) => console.error('[ai-watermark] offscreen document failed', error))
-    .finally(() => (creating = null));
-  await creating;
+    .finally(() => (starting = null));
+  return starting;
 }
 
 function emit(event: RelayEvent, args: unknown[]): void {
