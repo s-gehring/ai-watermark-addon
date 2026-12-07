@@ -1,2 +1,3 @@
 - Reads more AI labels in image metadata: files from Claude, Bing Image Creator and Recraft, the Chinese AIGC label as Alibaba Cloud writes it (Qwen-Image, Wan) and the signature of Grok Imagine 2.0.
 - Fixes images that failed after the classifier hung: they are checked again on a new worker, and after a hang on WebGPU the add-on reliably switches to the CPU.
+- Describes every finding in the same short way, without repeating the check that found it. Every watermark hit now reads "AI · Watermark", and a SynthID declared in C2PA reads "AI · Metadata".
