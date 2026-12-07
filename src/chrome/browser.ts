@@ -29,7 +29,9 @@ async function sendMessage(message: unknown): Promise<unknown> {
   const answer = await send(message).catch(() => undefined);
   if (answer !== undefined) return answer;
   await send(START_ENGINE);
-  return send(message);
+  const retried = await send(message);
+  if (retried === undefined) throw new Error('The engine gave no answer.');
+  return retried;
 }
 
 const adapters = new Map<Listener, chrome.runtime.Listener>();
