@@ -383,8 +383,7 @@ function aiLabel(verdict: OkVerdict, showScore: boolean, label = 'AI'): Document
   const fragment = document.createDocumentFragment();
   fragment.append(label);
   let detail: string | null = null;
-  if (verdict.source === 'synthid' || (verdict.source === 'metadata' && verdict.reason === 'synthid')) detail = 'SynthID';
-  else if (verdict.source === 'watermark') detail = browser.i18n.getMessage('badgeWatermark');
+  if (verdict.source === 'synthid' || verdict.source === 'watermark') detail = browser.i18n.getMessage('badgeWatermark');
   else if (verdict.source === 'platform') detail = PLATFORM_NAMES[verdict.platform];
   else if (verdict.source === 'metadata') detail = browser.i18n.getMessage('badgeMetadata');
   else if (showScore) detail = `${Math.round(verdict.score * 100)} %`;
@@ -477,13 +476,13 @@ function checkList({ kind, verdict }: ScoredState, options: DisplayOptions): HTM
     verdict.source === 'metadata'
       ? row(message('badgeMetadata'), 'hit', message('detailsFound'), text('div', 'note', reasonText(verdict)))
       : statusRow(message('badgeMetadata'), verdict.metadata, message('detailsNoMetadata'));
-  const provider = verdict.source === 'synthid' && (verdict.provider === 'openai' ? 'OpenAI' : 'Google');
+  const provider = verdict.source === 'synthid' && (verdict.provider === 'openai' ? 'SynthID, OpenAI' : 'SynthID, Google');
   const watermark =
     verdict.source === 'model'
       ? statusRow(message('detailsWatermark'), verdict.watermark, message('detailsNoWatermark'))
       : verdict.source === 'watermark'
         ? row(
-            message(VISIBLE_SCHEMES.has(verdict.scheme) ? 'detailsVisibleWatermark' : 'detailsInvisibleWatermark'),
+            message(VISIBLE_SCHEMES.has(verdict.scheme) ? 'detailsVisibleWatermark' : 'detailsWatermark'),
             'hit',
             message('detailsWatermarkFound', [SCHEME_NAMES[verdict.scheme]]),
           )
