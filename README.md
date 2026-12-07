@@ -7,7 +7,7 @@
 
 An add-on for Firefox and Chrome that checks images on web pages for signs of AI generation and marks hits with a small badge. Everything runs locally in the browser: no image leaves your computer, and there is no API and no server.
 
-![Three images on a web page: a Gemini image marked "AI · SynthID" with the details panel open, a FLUX.2 image marked "AI 99 %" and a real photo with a green check mark](docs/images/screenshot.jpg)
+![Three images on a web page: a Gemini image marked "AI · Watermark" with the details panel open, a FLUX.2 image marked "AI 99 %" and a real photo with a green check mark](docs/images/screenshot.jpg)
 
 <sub>Seal (Gemini 3.1 Flash Image) and swan (FLUX.2) from [bigdatamark/synthid-research](https://huggingface.co/datasets/bigdatamark/synthid-research), metadata removed. River photo from [DOCCI](https://huggingface.co/datasets/google/docci) by Google, CC BY 4.0.</sub>
 
