@@ -154,6 +154,73 @@ describe('detectAiMetadata', () => {
     expect(detectAiMetadata(jpegWith('<dc:description>{"signed_by": "recraft"}</dc:description>'))).toBeNull();
   });
 
+  // Real samples: the trailers of two Galaxy AI edits (pagedMark calibration set, data/calibration/samsung/, Apache-2.0).
+  it('detects the Galaxy AI marker that Samsung appends after the image data', () => {
+    const trailer = '\x00\x00\x91\x0d\x08\x00\x00\x00PEg_Info{"genImageVersion":"v1","connectorType":"srvg","genAIType":8}SEFHk\x00\x00\x00\x01\x00\x00\x00\x00\x00\x91\x0dM\x00\x00\x00M\x00\x00\x00\x18\x00\x00\x00SEFT';
+    expect(detectAiMetadata(latin1(`\x89PNG\r\n\x1a\n....IDAT....IEND\xaeB\x60\x82${trailer}`))).toBe('samsung');
+    const reEdit = 'PhotoEditor_Re_Edit_Data{"version":3,"filters":[],"genAIType":1,"tools":[]}SEFH';
+    expect(detectAiMetadata(latin1(`\xff\xd8\xff\xdb...image data...\xff\xd9${reEdit}`))).toBe('samsung');
+  });
+
+  it('does not treat Samsung edits without a generative AI tool as AI', () => {
+    const trailer = 'PEg_Info{"genImageVersion":"v1","genAIType":0}SEFH';
+    expect(detectAiMetadata(latin1(`\xff\xd8\xff\xdb...image data...\xff\xd9${trailer}`))).toBeNull();
+    expect(detectAiMetadata(jpegWith('<dc:description>"genAIType": 2</dc:description>'))).toBeNull();
+  });
+
+  // Real sample: the XMP of IPTC's reference image IPTC-PhotometadataRef-Std2025.1.jpg, which fills every field.
+  const IPTC_2025_REFERENCE = `<Iptc4xmpExt:AIPromptInformation>IPTC Reference image for version 2025.1 of the standard</Iptc4xmpExt:AIPromptInformation>
+  <Iptc4xmpExt:AIPromptWriterName>IPTC PMD Working Group (ref 2025.1)</Iptc4xmpExt:AIPromptWriterName>
+  <Iptc4xmpExt:AISystemUsed>IPTC AI Generator251</Iptc4xmpExt:AISystemUsed>
+  <Iptc4xmpExt:AISystemVersionUsed>2025.1</Iptc4xmpExt:AISystemVersionUsed>`;
+
+  it('detects the AI fields of IPTC Photo Metadata 2025.1', () => {
+    expect(detectAiMetadata(jpegWith(IPTC_2025_REFERENCE))).toBe('ai-generated');
+    expect(detectAiMetadata(jpegWith('<rdf:Description Iptc4xmpExt:AISystemUsed="IPTC AI Generator251"/>'))).toBe('ai-generated');
+  });
+
+  it('trusts a non-AI digital source type over the IPTC AI fields', () => {
+    // The reference image itself is declared as softwareImage: it shows the fields, it is not AI.
+    const reference = `${IPTC_2025_REFERENCE}<Iptc4xmpExt:DigitalSourceType>${IPTC}softwareImage</Iptc4xmpExt:DigitalSourceType>`;
+    expect(detectAiMetadata(jpegWith(reference))).toBeNull();
+  });
+
+  it('does not treat empty IPTC AI fields as a label', () => {
+    expect(detectAiMetadata(jpegWith('<rdf:Description Iptc4xmpExt:AISystemUsed=""/>'))).toBeNull();
+    expect(detectAiMetadata(jpegWith('<Iptc4xmpExt:AISystemUsed/>'))).toBeNull();
+    expect(detectAiMetadata(jpegWith('<Iptc4xmpExt:AIPromptInformation></Iptc4xmpExt:AIPromptInformation>'))).toBeNull();
+  });
+
+  // Real samples (remove-ai-watermarks, data/fixtures/provenance/, Apache-2.0): a Google Photos edit on iOS
+  // (google-photos-ios-edit.jpg) and an Image Playground PNG (apple-image-playground.png). Apple's PhotoImaging
+  // framework writes "Apple Photos Clean Up" into the same IPTC credit field (PIInpaintPlaceholderNode).
+  it('detects the IPTC credit lines of Google AI and Apple when the source type is gone', () => {
+    const google = '<rdf:Description rdf:about="" xmlns:photoshop="http://ns.adobe.com/photoshop/1.0/" exif:CompositeImage="2" photoshop:DateCreated="2026-09-08T10:13:26" photoshop:Credit="Edited with Google AI" xmp:CreateDate="2026-09-08T10:13:26"/>';
+    expect(detectAiMetadata(jpegWith(google))).toBe('ai-edited');
+    expect(detectAiMetadata(jpegWith(google.replace('Edited', 'Made')))).toBe('ai-generated');
+    const apple = '<rdf:Description rdf:about=""\n            xmlns:photoshop="http://ns.adobe.com/photoshop/1.0/">\n         <photoshop:Credit>Apple Image Playground</photoshop:Credit>';
+    expect(detectAiMetadata(pngWith('iTXt', `XML:com.adobe.xmp\x00\x00\x00\x00\x00${apple}`))).toBe('ai-generated');
+    expect(detectAiMetadata(jpegWith('<photoshop:Credit>Apple Photos Clean Up</photoshop:Credit>'))).toBe('ai-edited');
+    expect(detectAiMetadata(jpegWith('Photoshop 3.0\x008BIM\x04\x04\x00\x00\x00\x00\x00\x18\x1c\x02n\x00\x14Made with Google AI'))).toBe('ai-generated');
+  });
+
+  it('does not treat captions that mention Google AI or Apple tools as a credit line', () => {
+    expect(detectAiMetadata(jpegWith('<dc:description>Made with Google AI? No, a real photo.</dc:description>'))).toBeNull();
+    expect(detectAiMetadata(jpegWith('<dc:description>Before Apple Photos Clean Up</dc:description>'))).toBeNull();
+  });
+
+  // Real sample (remove-ai-watermarks, data/fixtures/provenance/dreamina-seedream-5-pro.jpg, Apache-2.0).
+  it('detects the claim generator of Dreamina in C2PA manifests', () => {
+    const actions = '&jumdcbor\x00\x11\x00\x10\x80\x00\x00\xaa\x008\x9bq\x03c2pa.actions\x00\x00\x00\x00vcbor\xa1gactions\x81\xa4factionlc2pa.createddwhent2026-09-24T23:52:58ZmsoftwareAgentnDreamina/7.5.0';
+    const claim = 'c2pa.claim\x00\x00\x00\x01\xf0cbor\xa7idc:formatdjpegjinstanceIDx,xmp:iid:5f3a4be5-8463-4270-a249-10d41adfb5f4oclaim_generatorx-Dreamina/7.5.0 c2pa-tool/0.1.0';
+    expect(detectAiMetadata(jpegWith(`JP\x00\x01\x00\x00\x00\x01jumbjumdc2pa${actions}${claim}`))).toBe('dreamina');
+  });
+
+  it('does not treat a mention of Dreamina outside C2PA as its manifest', () => {
+    expect(detectAiMetadata(jpegWith('<dc:description>Tried Dreamina/2.0 today</dc:description>'))).toBeNull();
+    expect(detectAiMetadata(pngWith('caBX', 'jumdc2pa..claim_generatoriDreamina'))).toBeNull();
+  });
+
   it('does not treat ordinary prose about sampling as generator parameters', () => {
     expect(detectAiMetadata(pngWith('Description', 'Steps to take when sampling soil'))).toBeNull();
   });
