@@ -1,3 +1,3 @@
-- Reads more AI labels in image metadata: files from Claude, Bing Image Creator and Recraft, the Chinese AIGC label as Alibaba Cloud writes it (Qwen-Image, Wan) and the signature of Grok Imagine 2.0.
-- Fixes images that failed after the classifier hung: they are checked again on a new worker, and after a hang on WebGPU the add-on reliably switches to the CPU.
+- Available for Chrome 140 and newer in the Chrome Web Store.
+- Reads more AI labels in image metadata: the Galaxy AI marker of Samsung phones, the AI fields of IPTC 2025.1, the AI credit lines of Google and Apple and the C2PA manifest of Dreamina.
 - Describes every finding in the same short way, without repeating the check that found it. Every watermark hit now reads "AI · Watermark", and a SynthID declared in C2PA reads "AI · Metadata".

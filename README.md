@@ -2,8 +2,8 @@
 
 [![CI](https://github.com/s-gehring/ai-watermark-addon/actions/workflows/ci.yml/badge.svg)](https://github.com/s-gehring/ai-watermark-addon/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Firefox 140+](https://img.shields.io/badge/Firefox-140%2B-orange.svg)](https://www.mozilla.org/firefox/)
-[![Chrome 140+](https://img.shields.io/badge/Chrome-140%2B-blue.svg)](https://www.google.com/chrome/)
+[![Firefox 140+](https://img.shields.io/badge/Firefox-140%2B-orange.svg)](https://addons.mozilla.org/firefox/addon/ai-watermark/)
+[![Chrome 140+](https://img.shields.io/badge/Chrome-140%2B-blue.svg)](https://chromewebstore.google.com/detail/ai-watermark/jfgopckdajhdbhhgmhkehonbgbhnjmog)
 
 An add-on for Firefox and Chrome that checks images on web pages for signs of AI generation and marks hits with a small badge. Everything runs locally in the browser: no image leaves your computer, and there is no API and no server.
 
@@ -38,13 +38,11 @@ The badge is a hint, not proof. Full numbers and limitations are in [docs/accura
 
 ## Install
 
-Install the add-on from [addons.mozilla.org](https://addons.mozilla.org/firefox/addon/ai-watermark/), in Firefox for desktop or Android.
+Install the add-on from [addons.mozilla.org](https://addons.mozilla.org/firefox/addon/ai-watermark/) in Firefox 140 or later and Firefox for Android 142 or later, or from the [Chrome Web Store](https://chromewebstore.google.com/detail/ai-watermark/jfgopckdajhdbhhgmhkehonbgbhnjmog) in Chrome 140 or later. Both stores keep the add-on up to date.
 
 Every [GitHub release](https://github.com/s-gehring/ai-watermark-addon/releases/latest) also carries the signed `.xpi` file. Open it in Firefox and confirm the installation. If Firefox only downloads the file, open `about:addons`, click the gear icon and choose "Install Add-on From File…". Either way, the add-on updates itself through addons.mozilla.org.
 
-Requires Firefox 140 or later, or Firefox for Android 142 or later.
-
-For Chrome 140 or later, every GitHub release also carries `ai-watermark-<version>-chrome.zip`. Unzip it, open `chrome://extensions`, switch on "Developer mode" and choose "Load unpacked" with the unzipped folder. This copy does not update itself.
+For Chrome, every GitHub release also carries `ai-watermark-<version>-chrome.zip`. Unzip it, open `chrome://extensions`, switch on "Developer mode" and choose "Load unpacked" with the unzipped folder. This copy does not update itself.
 
 ## Privacy and permissions
 
