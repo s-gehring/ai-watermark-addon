@@ -1,6 +1,6 @@
 import modelConfig from '../../model.json';
 import synthIdConfig from '../../synthid.json';
-import type { SynthIdProvider, Verdict } from '../shared/messages';
+import type { SynthIdProvider, Verdict, WatermarkScheme } from '../shared/messages';
 import { activeBackend, decodeImage, reencodeAsJpeg, scoreImage, type Backend } from './classifier';
 import { detectBytedanceWatermark } from './bytedance-watermark';
 import { detectInvisibleWatermark } from './invisible-watermark';
@@ -15,6 +15,7 @@ import {
   type SynthIdDetector,
   type TemplateProvider,
 } from './synthid';
+import { detectVideoMark } from './video-marks';
 import { detectVisibleWatermark } from './visible-watermark';
 
 export interface Checks {
@@ -32,16 +33,21 @@ export interface WorkerRequest extends Checks, EncodedImage {
   original: EncodedImage | null;
 }
 
+export interface FrameRequest {
+  id: number;
+  frame: EncodedImage;
+}
+
 export interface WorkerCommand {
   id: number;
   command: 'score' | 'drop';
 }
 
-export type WorkerResponse = { id: number; backend: Backend } & ({ verdict: Verdict } | { held: true });
+export type WorkerResponse = { id: number; backend: Backend } & ({ verdict: Verdict } | { held: true } | { scheme: WatermarkScheme | null });
 
 const scope = self as unknown as {
   postMessage(message: WorkerResponse): void;
-  onmessage: ((event: MessageEvent<WorkerRequest | WorkerCommand>) => void) | null;
+  onmessage: ((event: MessageEvent<WorkerRequest | FrameRequest | WorkerCommand>) => void) | null;
 };
 // Firefox drops chroma subsampling from quality 0.9 on; scores only improve with 4:2:0.
 const WEBP_AS_JPEG_QUALITY = 0.89;
@@ -170,8 +176,20 @@ async function scoreHeld(id: number): Promise<void> {
   scope.postMessage({ id, verdict, backend: activeBackend() });
 }
 
+async function checkFrame({ id, frame }: FrameRequest): Promise<void> {
+  const image = await decode(frame);
+  let scheme: WatermarkScheme | null = null;
+  try {
+    scheme = image && detectVideoMark(image);
+  } catch (error) {
+    console.error('[ai-watermark] frame check failed', error);
+  }
+  scope.postMessage({ id, scheme, backend: activeBackend() });
+}
+
 scope.onmessage = ({ data }) => {
-  if (!('command' in data)) accept(data);
+  if ('frame' in data) void checkFrame(data);
+  else if (!('command' in data)) accept(data);
   else if (data.command === 'score') void scoreHeld(data.id);
   else held.delete(data.id);
 };

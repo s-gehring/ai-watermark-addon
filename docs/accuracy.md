@@ -134,13 +134,15 @@ Measured with a script over the 4,906 images of the model measurement and the 2,
 - **Traffic:** 1 or 2 requests and 64 to 71 KB per file.
 - **YouTube:** 11 of the 24 first search results for AI videos carry YouTube's label.
 - **TikTok:** 8 of 17 videos that a dataset lists as AI-labeled show the label on their page.
+- **Sora logo:** found in 17 of 24 YouTube videos from searches for Sora videos (20 frames per video, read in Chrome as the add-on reads them). Of the other 7, one shows the logo too briefly, in 6 no logo was seen in a look at one frame each. No hit in 44 other YouTube videos (vlogs, football, nature, news, cooking, travel; 772 frames) and in 3,818 real images, where the highest score was 0.63; a hit needs 0.7 in two frames. The search takes about 0.1 s per frame.
 - **Checked on real pages** (Chrome with the built add-on, 2026-12-12): a labeled YouTube video, a labeled Short and a labeled TikTok video got the badge. The videos opened after them, a video with only the dubbing notice and an unlabeled TikTok video did not.
 
 ### Limitations
 
-- AI videos without a label stay without a badge.
+- AI videos without a label or a visible mark stay without a badge.
 - Uploads to video platforms are recompressed and lose their metadata.
-- A C2PA manifest that names AI only for a part of the video (an ingredient) also counts.
+- A C2PA manifest that names AI only for a part of the video (an ingredient) also counts, and so does a short AI clip with a logo in a longer video.
+- Only the first 30 seconds of playback are searched for visible marks. The logos that Hailuo, Vidu, Veo and Kling 3.0 put into videos are not covered.
 
 ## SynthID watermark
 
@@ -412,5 +414,6 @@ False positives: none of 12,454 images without these marks (7,226 images of the 
 - **fev v13** ([angelhd25/ull-ai-image-detector](https://huggingface.co/angelhd25/ull-ai-image-detector), MIT), like Detectra a fine-tune of the Community Forensics ViT-S for a browser add-on: alone it detects 37–39 % of AI images under web conditions, but flags 7 % of paintings. In an ensemble with Detectra v3 it added no hits at no more than 5 % flagged paintings, but costs 88 MB and 0.7 s per image. It was also partly trained on the OpenFake validation split (CC BY-NC 4.0), whose generators and photo sources do not appear in the test split used here.
 - **Other detectors from Hugging Face** (capcheck/ai-image-detection, ai-image-detect-distilled, SMOGY and others): many are trained on small datasets like CIFAKE and separate AI images under web conditions hardly or not at all better than chance (AUC 0.46 to 0.62). Larger models like SwinV2-Large detectors or SigLIP-DINOv2 ensembles would be too big for the add-on at 200 MB to 2 GB.
 - **Amazon Titan Image Generator watermark:** Titan images (G1 and G1 v2, 35 images with C2PA from 12 GitHub repositories and 37 from an AWS blog post) share a phase pattern only when they were generated with the same seed (0 and 42 are common defaults). Images with random seeds from other repositories show none (z ≈ 0), so no fixed template is possible. Unmodified Titan images are recognized by their C2PA manifest.
-- **Other visible marks:** Meta AI has shown no visible mark since Muse Image (July 2026), and there are no public examples of its older "Imagined with AI" label. Samsung Galaxy AI marks come with localized text, Hailuo (MiniMax), Vidu and Sora mark only videos, and Grok's paid plans and API add no mark. For Samsung, Tencent Yuanbao (two variants with one or four examples each), Microsoft Copilot ("Made with AI") and the older Meta label no real examples were found to measure positions and false positives. Google Pixel and Photos edits, Adobe Firefly, Ideogram, Leonardo, Craiyon and Apple Image Playground add no visible mark to their images.
+- **Other visible marks:** Meta AI has shown no visible mark since Muse Image (July 2026), and there are no public examples of its older "Imagined with AI" label. Samsung Galaxy AI marks come with localized text, Hailuo (MiniMax) and Vidu mark only videos, and Grok's paid plans and API add no mark. For Samsung, Tencent Yuanbao (two variants with one or four examples each), Microsoft Copilot ("Made with AI") and the older Meta label no real examples were found to measure positions and false positives. Google Pixel and Photos edits, Adobe Firefly, Ideogram, Leonardo, Craiyon and Apple Image Playground add no visible mark to their images.
+- **SynthID in videos:** original Veo files carry the same fixed pattern as Gemini images, but weaker. The shipped template finds it in 2 % of 56 Veo 3 and 3.1 files from one frame and in 43 % from 16 frames together. Recompression removes it: 7 % at H.264 CRF 23, none at CRF 30, and no trace in 47 YouTube videos from searches for Veo 3.
 - **Stability AI on Amazon Bedrock:** the newer models (SD3 Large, SD3.5 Large, Stable Image Ultra) write no `invisible-watermark` and show no fixed phase pattern in 434 PNGs from 61 GitHub repositories and 23 PNGs from AWS blog posts. Only the SDXL outputs among them carry the SDXL watermark and the EXIF fields of the Stability API.

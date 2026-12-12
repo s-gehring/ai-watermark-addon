@@ -38,7 +38,7 @@
   "optionsThreshold": { "message": "Model threshold for the AI badge" },
   "optionsThresholdHint": { "message": "Lower values find more AI images but mark more real photos by mistake." },
   "optionsCheckMetadata": { "message": "Read AI labels from image and video metadata (C2PA, IPTC, generator parameters)" },
-  "optionsCheckWatermark": { "message": "Check image pixels for SynthID and similar watermarks" },
+  "optionsCheckWatermark": { "message": "Check the pixels of images and videos for SynthID, logos and similar watermarks" },
   "optionsCheckPlatform": { "message": "Read the AI labels of pixiv, DeviantArt, Wikimedia Commons, YouTube and TikTok (asks pixiv and Wikimedia for the labels of the images shown on their pages)" },
   "optionsIncludeBackgrounds": { "message": "Also check CSS background images" },
   "optionsShowPossible": { "message": "Mark images that score between $1 and the threshold with a weaker “AI?” badge", "placeholders": { "1": { "content": "$1" } } },

@@ -1,7 +1,7 @@
 import { LruCache } from '../shared/lru';
 import { CANCELLED, type BackgroundRequest, type MetadataReason, type Verdict } from '../shared/messages';
 import { loadSettings, onSettingsChanged, type Settings } from '../shared/settings';
-import { prepare, WORKER_LOST } from './inference';
+import { markInFrame, prepare, WORKER_LOST } from './inference';
 import { PageBudget } from './page-budget';
 import { PlatformLookup } from './platform-lookup';
 import { firstResult } from './queue';
@@ -128,6 +128,7 @@ browser.runtime.onMessage.addListener((message: unknown, sender) => {
     return classifyCached(request, { tabId, frameId, id: request.id, page: request.page });
   }
   if (request?.type === 'video-label') return videoLabel(request.url).catch(() => null);
+  if (request?.type === 'video-frame') return markInFrame({ bytes: request.bytes, type: 'image/jpeg' });
   if (request?.type === 'out-of-view') {
     board.setOutOfView(tabId, frameId, new Set(request.ids));
     return undefined;

@@ -34,7 +34,8 @@ export type WatermarkScheme =
   | 'qwen-visible'
   | 'bing-visible'
   | 'meta-visible'
-  | 'dalle-visible';
+  | 'dalle-visible'
+  | 'sora-visible';
 
 export type ImagePlatform = 'pixiv' | 'deviantart' | 'commons';
 
@@ -42,7 +43,7 @@ export type VideoPlatform = 'youtube' | 'tiktok';
 
 export type Platform = ImagePlatform | VideoPlatform;
 
-export type CheckStatus = 'clear' | 'off';
+export type CheckStatus = 'clear' | 'off' | 'skipped';
 
 export type VerdictError = 'fetch' | 'decode' | 'model' | 'unsupported' | 'cancelled';
 
@@ -67,6 +68,7 @@ export type BackgroundRequest =
   | { type: 'out-of-view'; ids: number[] }
   | { type: 'drop-requests' }
   | { type: 'video-label'; url: string }
+  | { type: 'video-frame'; bytes: ArrayBuffer }
   | { type: 'platform-labels'; platform: 'pixiv' | 'commons'; keys: string[]; page: string }
   | { type: 'page-stats'; stats: FrameStats; initial: boolean };
 

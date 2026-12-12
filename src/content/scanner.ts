@@ -1,10 +1,11 @@
-import { CANCELLED, isFlagged, isPossible, type BackgroundRequest, type FrameStats, type MetadataReason, type Verdict } from '../shared/messages';
+import { CANCELLED, isFlagged, isPossible, type BackgroundRequest, type FrameStats, type MetadataReason, type Verdict, type WatermarkScheme } from '../shared/messages';
 import { possibleFrom, type Settings } from '../shared/settings';
 import { hasBackgroundImage, imageUrlOf, isLargeEnough, knownOriginals, largerVariantsOf } from './candidates';
 import { shadowRootOf } from './dom';
 import { BadgeLayer } from './overlay';
 import { labelFirst, PlatformLabels } from './platform-labels';
-import { hasAiLabel, videoPlatformOf } from './video-labels';
+import { VideoFrames } from './video-frames';
+import { hasAiLabel, showsAd, videoPlatformOf } from './video-labels';
 
 const WATCHED_ATTRIBUTES = ['src', 'srcset', 'style', 'class'];
 const OBSERVED: MutationObserverInit = { childList: true, subtree: true, attributes: true, attributeFilter: WATCHED_ATTRIBUTES };
@@ -38,6 +39,7 @@ export class Scanner {
   private readonly platformLabels = PlatformLabels.forPage((image) => isLargeEnough(image.getBoundingClientRect(), this.settings.minSize));
   private readonly videoPlatform = videoPlatformOf(location.hostname);
   private videoTimer = 0;
+  private readonly frames = new VideoFrames(markInFrame, (video, key, scheme) => this.onVideoMark(video, key, scheme));
   private readonly layer: BadgeLayer;
   private readonly io: IntersectionObserver;
   private readonly mo: MutationObserver;
@@ -75,6 +77,7 @@ export class Scanner {
     this.reportTimer = 0;
     clearTimeout(this.videoTimer);
     this.videoTimer = 0;
+    this.frames.stop();
     this.checkedUrl = new WeakMap();
     this.inView.clear();
     this.pendingRoots = [];
@@ -221,7 +224,7 @@ export class Scanner {
 
   private considerVideo(video: HTMLVideoElement): void {
     const url = video.currentSrc;
-    if (!url || !isLargeEnough(video.getBoundingClientRect(), this.settings.minSize)) {
+    if (!url || showsAd(this.videoPlatform, video) || !isLargeEnough(video.getBoundingClientRect(), this.settings.minSize)) {
       this.forget(video);
       return;
     }
@@ -229,15 +232,26 @@ export class Scanner {
     const key = labeled ? `${labeled} ${url}` : url;
     if (this.checkedUrl.get(video) === key) return;
     this.layer.remove(video);
+    this.frames.unwatch(video);
     this.checkedUrl.set(video, key);
     if (labeled) {
       this.layer.set(video, { kind: 'ai', verdict: { ok: true, score: 1, source: 'platform', platform: labeled } });
-    } else if (this.settings.checkMetadata && /^https?:/.test(url)) {
+      return;
+    }
+    if (this.settings.checkWatermark) this.frames.watch(video, key);
+    if (this.settings.checkMetadata && isDirectFile(url)) {
       void videoLabel(url).then((reason) => {
         if (!reason || this.checkedUrl.get(video) !== key) return;
+        this.frames.unwatch(video);
         this.layer.set(video, { kind: 'ai', verdict: { ok: true, score: 1, source: 'metadata', reason } });
       });
     }
+  }
+
+  private onVideoMark(video: HTMLVideoElement, key: string, scheme: WatermarkScheme): void {
+    if (this.checkedUrl.get(video) !== key) return;
+    const metadata = !this.settings.checkMetadata ? 'off' : isDirectFile(key) ? 'clear' : 'skipped';
+    this.layer.set(video, { kind: 'ai', verdict: { ok: true, score: 1, source: 'watermark', scheme, metadata } });
   }
 
   private consider(element: Element): void {
@@ -275,6 +289,7 @@ export class Scanner {
   }
 
   private forget(element: Element): void {
+    if (element instanceof HTMLVideoElement) this.frames.unwatch(element);
     this.checkedUrl.delete(element);
     this.layer.remove(element);
     this.scheduleReport();
@@ -322,6 +337,19 @@ async function videoLabel(url: string): Promise<MetadataReason | null> {
   } catch {
     return null;
   }
+}
+
+async function markInFrame(bytes: ArrayBuffer): Promise<WatermarkScheme | null> {
+  const request: BackgroundRequest = { type: 'video-frame', bytes };
+  try {
+    return ((await browser.runtime.sendMessage(request)) as WatermarkScheme | null | undefined) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function isDirectFile(url: string): boolean {
+  return /^https?:/.test(url);
 }
 
 function notify(request: BackgroundRequest): void {

@@ -4,8 +4,8 @@ import klingLogo from './kling-logo.json';
 import type { PixelImage } from './preprocess';
 import visibleMarks from './visible-marks.json';
 
-const PAD = 2;
-const HEADROOM = 8;
+export const PAD = 2;
+export const HEADROOM = 8;
 
 const GEMINI_SIZE = 24;
 const GEMINI_STEP = 1.05;
@@ -75,7 +75,7 @@ const KLING_BOXES: Record<keyof typeof klingLogo.layouts, Box> = {
   },
 };
 
-interface Template {
+export interface Template {
   columns: number;
   rows: number;
   values: Float64Array;
@@ -95,7 +95,7 @@ let geminiTemplate: Template | null = null;
 let klingLayouts: Layout[] | null = null;
 let markLayouts: { name: keyof typeof visibleMarks.marks; scheme: WatermarkScheme; layout: Layout }[] | null = null;
 
-function decode(base64: string): Uint8Array {
+export function decode(base64: string): Uint8Array {
   return Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
 }
 
@@ -103,7 +103,7 @@ function centered(length: number): Float64Array {
   return Float64Array.from({ length }, (_, i) => i - (length - 1) / 2);
 }
 
-function makeTemplate(values: Float64Array, columns: number, rows: number): Template {
+export function makeTemplate(values: Float64Array, columns: number, rows: number): Template {
   const x = centered(columns);
   const y = centered(rows);
   const xx = rows * x.reduce((sum, v) => sum + v * v, 0);
@@ -192,7 +192,7 @@ function taps(start: number, scale: number, cells: number): Taps {
   return { first, weights };
 }
 
-function featureGrid(image: PixelImage, x0: number, y0: number, scale: number, template: Template): Float64Array {
+export function featureGrid(image: PixelImage, x0: number, y0: number, scale: number, template: Template): Float64Array {
   const { width, channels, data } = image;
   const columnCount = template.columns + 2 * PAD;
   const rowCount = template.rows + 2 * PAD;
@@ -224,7 +224,7 @@ function featureGrid(image: PixelImage, x0: number, y0: number, scale: number, t
   return grid;
 }
 
-function bestCorrelation(grid: Float64Array, { columns, rows, values, energy, x, y, xx, yy }: Template): number {
+export function bestCorrelation(grid: Float64Array, { columns, rows, values, energy, x, y, xx, yy }: Template): number {
   const n = columns * rows;
   const stride = columns + 2 * PAD;
   let best = -1;

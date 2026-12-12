@@ -135,6 +135,7 @@ const PLAYABLE_MP4 = Buffer.from(
   'base64',
 );
 const VIDEOS: Record<string, Buffer> = {
+  '/sora.mp4': readFileSync(new URL('../unit/fixtures/visible-watermark/sora.mp4', import.meta.url)),
   '/playing.mp4': Buffer.concat([PLAYABLE_MP4, mp4Box('uuid', XMP_AI)]),
   '/manifest.mp4': Buffer.concat([MP4_START, mp4Box('uuid', XMP_AI), MP4_MEDIA, mp4Box('moov')]),
   '/aigc.mp4': Buffer.concat([MP4_START, MP4_MEDIA, mp4Box('moov', mp4Box('udta', mp4Box('meta', 'AIGC{"Label":"1"}')))]),
@@ -151,6 +152,8 @@ const VIDEO_PAGE = `<!doctype html>
   <div><video id="transparent" src="/aigc.mp4?transparent" style="opacity: 0"></video></div>
 </body></html>`;
 
+const LOGO_PAGE = `<!doctype html>
+<html><body style="margin:0"><video id="sora" src="/sora.mp4" autoplay muted loop></video></body></html>`;
 const PLAYER_PAGE = `<!doctype html>
 <html><head><meta charset="utf-8"><style>body { margin: 0; } #player { position: relative; margin: 40px; width: 480px; height: 360px; } #player > * { position: absolute; width: 480px; height: 360px; }</style></head><body>
   <div id="player"><img src="/ai.jpg?still"><video src="/playing.mp4" autoplay muted loop></video></div>
@@ -365,6 +368,7 @@ beforeAll(async () => {
           'content-security-policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' blob:; connect-src 'self'",
         })
         .end(STRICT_PAGE);
+    else if (path === '/logo') res.writeHead(200, { 'content-type': 'text/html' }).end(LOGO_PAGE);
     else if (path === '/player') res.writeHead(200, { 'content-type': 'text/html' }).end(PLAYER_PAGE);
     else if (path === '/videos') res.writeHead(200, { 'content-type': 'text/html' }).end(VIDEO_PAGE);
     else if (VIDEOS[path]) {
@@ -929,6 +933,13 @@ describe('page with videos', () => {
     ]);
     await driver.actions().move(await badgeCenter('aigc')).perform();
     expect(await openDetails()).toEqual({ rows: ['hit', 'off', 'off'], models: [] });
+  }, 60_000);
+
+  it('marks a playing video whose frames show the Sora logo in changing places', async () => {
+    await driver.get(`${origin}/logo`);
+    await waitForBadges({ sora: ['ai'] });
+    await driver.actions().move(await badgeCenter('sora')).perform();
+    expect((await openDetails())?.rows).toEqual(['clear', 'hit', 'off']);
   }, 60_000);
 
   it('shrinks the badge of a playing video until the pointer moves over it or the video pauses', async () => {

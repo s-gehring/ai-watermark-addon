@@ -133,6 +133,12 @@ Doubao, Jimeng, Qwen, Kling (Chinese) and Grok:
 .venv/bin/python tools/visible/eval.py --logo marks tools/eval/.cache/samples/*/real   # false positives
 ```
 
+Sora (videos only):
+
+```bash
+.venv/bin/python tools/visible/sora_logo.py   # template from two frames of a video in remove-ai-watermarks (pinned commit, needs ffmpeg) -> src/background/sora-logo.json
+```
+
 With `--logo marks`, `eval.py` reports the highest ratio of score to threshold over all marks, so a hit is a value of at least 1.
 
-`build` needs the labeled images with the logo: `kling-2024` holds the images of [nyuuzyou/klingai](https://huggingface.co/datasets/nyuuzyou/klingai), `kling-2026` the current free-tier images listed in [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md#kling-logo-templates). The labeled images of the further marks are listed in [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md#further-visible-mark-templates). The thresholds are `THRESHOLD` in [`tools/visible/gemini_logo.py`](../tools/visible/gemini_logo.py) and [`tools/visible/kling_logo.py`](../tools/visible/kling_logo.py), `threshold` per mark in [`tools/visible/marks.py`](../tools/visible/marks.py) and `GEMINI_THRESHOLD`, `KLING_THRESHOLD` and `MARK_THRESHOLDS` in [`src/background/visible-watermark.ts`](../src/background/visible-watermark.ts).
+`build` needs the labeled images with the logo: `kling-2024` holds the images of [nyuuzyou/klingai](https://huggingface.co/datasets/nyuuzyou/klingai), `kling-2026` the current free-tier images listed in [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md#kling-logo-templates). The labeled images of the further marks are listed in [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md#further-visible-mark-templates). The thresholds are `THRESHOLD` in [`tools/visible/gemini_logo.py`](../tools/visible/gemini_logo.py) and [`tools/visible/kling_logo.py`](../tools/visible/kling_logo.py), `threshold` per mark in [`tools/visible/marks.py`](../tools/visible/marks.py) `GEMINI_THRESHOLD`, `KLING_THRESHOLD` and `MARK_THRESHOLDS` in [`src/background/visible-watermark.ts`](../src/background/visible-watermark.ts) and `SORA_THRESHOLD` in [`src/background/video-marks.ts`](../src/background/video-marks.ts).

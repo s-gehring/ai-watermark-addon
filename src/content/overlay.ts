@@ -467,6 +467,7 @@ const SCHEME_NAMES: Record<WatermarkScheme, string> = {
   'bing-visible': 'Bing Image Creator',
   'meta-visible': 'Meta AI',
   'dalle-visible': 'DALL·E 2',
+  'sora-visible': 'Sora',
 };
 
 const VISIBLE_SCHEMES: ReadonlySet<WatermarkScheme> = new Set([
@@ -479,6 +480,7 @@ const VISIBLE_SCHEMES: ReadonlySet<WatermarkScheme> = new Set([
   'bing-visible',
   'meta-visible',
   'dalle-visible',
+  'sora-visible',
 ]);
 
 function reasonText(verdict: Extract<Verdict, { source: 'metadata' }>): string {
@@ -549,7 +551,8 @@ function checkList({ kind, verdict }: ScoredState, options: DisplayOptions): HTM
 }
 
 function statusRow(name: string, status: CheckStatus, clearText: string): HTMLElement {
-  return status === 'clear' ? row(name, 'clear', clearText) : row(name, 'off', browser.i18n.getMessage('detailsOff'));
+  if (status === 'clear') return row(name, 'clear', clearText);
+  return row(name, 'off', browser.i18n.getMessage(status === 'off' ? 'detailsOff' : 'detailsSkipped'));
 }
 
 function row(name: string, status: 'hit' | 'maybe' | 'clear' | 'off', value: string, extra?: HTMLElement): HTMLElement {
