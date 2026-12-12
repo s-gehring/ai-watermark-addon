@@ -48,7 +48,10 @@ export class Scanner {
     private settings: Settings,
     private readonly onStats: (stats: FrameStats) => void,
   ) {
-    this.layer = new BadgeLayer(() => this.onStats(this.layer.stats));
+    this.layer = new BadgeLayer(
+      () => this.onStats(this.layer.stats),
+      () => [...this.inView].filter((element) => element instanceof HTMLVideoElement),
+    );
     this.io = new IntersectionObserver((entries) => this.onIntersect(entries), { rootMargin: '300px' });
     this.mo = new MutationObserver((records) => this.onMutations(records));
   }

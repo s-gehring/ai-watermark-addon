@@ -33,6 +33,8 @@ The three checks below wait up to 0.8 s for the label. A label that arrives in t
 
 `<video>` elements of the same minimum size get a badge only if something says that they are AI-generated. A missing label proves nothing, so there is no green check mark, and the frames are not analyzed.
 
+The badge hangs from the middle of the top edge, where the players of YouTube and TikTok have no buttons. It shows in full for 3 seconds, then shrinks to a narrow violet strip so that it does not cover the video, and comes back while the video is paused or the pointer moves over it. A preview image gets no badge of its own while the video lies over it.
+
 - **YouTube** (badge "AI · YouTube"): the notice "How this was made" below a video on the watch page and on Shorts, recognized by its link to YouTube's help page on altered or synthetic content. The notice for automatic dubbing links to a different page and does not count. Ads get no badge.
 - **TikTok** (badge "AI · TikTok"): the AI tag in the description of a video, set by the creator or by TikTok.
 - **Metadata** (badge "AI · Metadata"): the labels of the [metadata check](#1-metadata) in MP4 and MOV files that the page embeds by URL. The background script walks through the top-level boxes of the file with range requests of 64 KB and reads the `uuid` box (C2PA, XMP) and the metadata boxes in `moov` (AIGC label, ComfyUI graph). It stops after 8 requests or 4 MB.

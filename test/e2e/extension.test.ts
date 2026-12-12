@@ -130,7 +130,12 @@ function mp4Box(type: string, ...payload: (Buffer | string)[]): Buffer {
 
 const MP4_START = mp4Box('ftyp', 'isom\x00\x00\x02\x00isomiso2avc1mp41');
 const MP4_MEDIA = mp4Box('mdat', Buffer.alloc(300_000));
+const PLAYABLE_MP4 = Buffer.from(
+  'AAAAHGZ0eXBpc29tAAACAGlzb21pc28ybXA0MQAAAAhmcmVlAAAAYW1kYXSCSYNCAAfwBfYAOCQcGJQAADBgAAB5O//92X//9UP///8J5z9Lo+4FIIYAQJKcAFKAAAMgAABZ/CyGAECSnABYwAADIAAAWfwshgBAkpwAV+AAAyAAAFn8LAAAAyNtb292AAAAbG12aGQAAAAAAAAAAAAAAAAAAAPoAAAH0AABAAABAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAACTXRyYWsAAABcdGtoZAAAAAMAAAAAAAAAAAAAAAEAAAAAAAAH0AAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAEAAAAAAgAAAAGAAAAAAACRlZHRzAAAAHGVsc3QAAAAAAAAAAQAAB9AAAAAAAAEAAAAAAcVtZGlhAAAAIG1kaGQAAAAAAAAAAAAAAAAAAEAAAACAAFXEAAAAAAAtaGRscgAAAAAAAAAAdmlkZQAAAAAAAAAAAAAAAFZpZGVvSGFuZGxlcgAAAAFwbWluZgAAABR2bWhkAAAAAQAAAAAAAAAAAAAAJGRpbmYAAAAcZHJlZgAAAAAAAAABAAAADHVybCAAAAABAAABMHN0YmwAAACoc3RzZAAAAAAAAAABAAAAmHZwMDkAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAgABgAEgAAABIAAAAAAAAAAEYTGF2YzYzLjI0LjEwMCBsaWJ2cHgtdnA5AAAAAAAAAAAY//8AAAAUdnBjQwEAAAAACoICAgIAAAAAAApmaWVsAQAAAAAQcGFzcAAAAAEAAAABAAAAFGJ0cnQAAAAAAAAD6AAAAAAAAAAYc3R0cwAAAAAAAAABAAAABAAAIAAAAAAUc3RzcwAAAAAAAAABAAAAAQAAABxzdHNjAAAAAAAAAAEAAAABAAAABAAAAAEAAAAkc3RzegAAAAAAAAAAAAAABAAAACkAAAAQAAAAEAAAABAAAAAUc3RjbwAAAAAAAAABAAAALAAAAGJ1ZHRhAAAAWm1ldGEAAAAAAAAAIWhkbHIAAAAAAAAAAG1kaXJhcHBsAAAAAAAAAAAAAAAALWlsc3QAAAAlqXRvbwAAAB1kYXRhAAAAAQAAAABMYXZmNjMuMTYuMTAw',
+  'base64',
+);
 const VIDEOS: Record<string, Buffer> = {
+  '/playing.mp4': Buffer.concat([PLAYABLE_MP4, mp4Box('uuid', XMP_AI)]),
   '/manifest.mp4': Buffer.concat([MP4_START, mp4Box('uuid', XMP_AI), MP4_MEDIA, mp4Box('moov')]),
   '/aigc.mp4': Buffer.concat([MP4_START, MP4_MEDIA, mp4Box('moov', mp4Box('udta', mp4Box('meta', 'AIGC{"Label":"1"}')))]),
   '/unlabeled.mp4': Buffer.concat([MP4_START, MP4_MEDIA, mp4Box('moov', mp4Box('udta', 'Lavf62.12.102'))]),
@@ -144,6 +149,11 @@ const VIDEO_PAGE = `<!doctype html>
   <video id="source"><source src="/manifest.mp4?source" type="video/mp4"></video>
   <video id="aigc" src="/aigc.mp4" preload="none"></video>
   <div><video id="transparent" src="/aigc.mp4?transparent" style="opacity: 0"></video></div>
+</body></html>`;
+
+const PLAYER_PAGE = `<!doctype html>
+<html><head><meta charset="utf-8"><style>body { margin: 0; } #player { position: relative; margin: 40px; width: 480px; height: 360px; } #player > * { position: absolute; width: 480px; height: 360px; }</style></head><body>
+  <div id="player"><img src="/ai.jpg?still"><video src="/playing.mp4" autoplay muted loop></video></div>
 </body></html>`;
 
 const PAGE = `<!doctype html>
@@ -355,6 +365,7 @@ beforeAll(async () => {
           'content-security-policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' blob:; connect-src 'self'",
         })
         .end(STRICT_PAGE);
+    else if (path === '/player') res.writeHead(200, { 'content-type': 'text/html' }).end(PLAYER_PAGE);
     else if (path === '/videos') res.writeHead(200, { 'content-type': 'text/html' }).end(VIDEO_PAGE);
     else if (VIDEOS[path]) {
       const file = VIDEOS[path];
@@ -561,6 +572,36 @@ async function badgeCenter(owner: string): Promise<{ x: number; y: number }> {
       .find((b) => b.left >= r.left && b.right <= r.right && b.top >= r.top && b.bottom <= r.bottom)!;
     return { x: Math.round((badge.left + badge.right) / 2), y: Math.round((badge.top + badge.bottom) / 2) };
   }, owner);
+}
+
+interface VideoBadge {
+  look: 'full' | 'quiet';
+  centered: boolean;
+  top: number;
+  height: number;
+}
+
+async function videoBadge(): Promise<VideoBadge | null> {
+  return driver.executeScript<VideoBadge | null>(() => {
+    const badge = document.querySelector('ai-watermark-layer')?.shadowRoot?.querySelector<HTMLElement>('.badge.video:not([hidden])');
+    if (!badge) return null;
+    const player = document.getElementById('player')!.getBoundingClientRect();
+    const box = badge.getBoundingClientRect();
+    return {
+      look: badge.classList.contains('quiet') ? 'quiet' : 'full',
+      centered: Math.abs(box.left + box.right - player.left - player.right) <= 2,
+      top: Math.round(box.top - player.top),
+      height: Math.round(box.height),
+    };
+  });
+}
+
+async function waitForVideoBadge(look: VideoBadge['look']): Promise<void> {
+  const height = look === 'quiet' ? 4 : 20;
+  await driver.wait(async () => {
+    const badge = await videoBadge();
+    return badge?.look === look && badge.height === height;
+  }, 30_000);
 }
 
 async function openDetails(): Promise<DetailsInfo | null> {
@@ -888,6 +929,27 @@ describe('page with videos', () => {
     ]);
     await driver.actions().move(await badgeCenter('aigc')).perform();
     expect(await openDetails()).toEqual({ rows: ['hit', 'off', 'off'], models: [] });
+  }, 60_000);
+
+  it('shrinks the badge of a playing video until the pointer moves over it or the video pauses', async () => {
+    await driver.get(`${origin}/player`);
+    await waitForVideoBadge('quiet');
+    expect(await videoBadge()).toEqual({ look: 'quiet', centered: true, top: 0, height: 4 });
+    await driver.actions().move({ x: 100, y: 300 }).perform();
+    await waitForVideoBadge('full');
+    expect(await videoBadge()).toEqual({ look: 'full', centered: true, top: 0, height: 20 });
+    await waitForVideoBadge('quiet');
+    await driver.executeScript(() => document.querySelector('video')!.pause());
+    await waitForVideoBadge('full');
+  }, 60_000);
+
+  it('shows the badge of a still image only while no video plays over it', async () => {
+    await driver.get(`${origin}/player`);
+    await waitForVideoBadge('quiet');
+    expect(await visibleBadges()).toHaveLength(1);
+    await driver.executeScript(() => document.querySelector('video')!.remove());
+    await driver.wait(async () => (await videoBadge()) === null && (await visibleBadges()).length === 1, 10_000);
+    expect((await visibleBadges())[0].kind).toBe('ai');
   }, 60_000);
 });
 

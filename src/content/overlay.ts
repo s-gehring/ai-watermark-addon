@@ -6,6 +6,8 @@ const INSET = 6;
 const GAP = 6;
 const MARGIN = 8;
 const CLOSE_DELAY = 200;
+const QUIET_AFTER_MS = 3000;
+const STILL_OVERLAP = 0.7;
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
 const STYLE = `
@@ -32,13 +34,21 @@ const STYLE = `
 .failed { background: rgba(82, 82, 91, 0.85); font-size: 12px; }
 .pending { background: rgba(24, 24, 27, 0.6); }
 .score { font-weight: 500; opacity: 0.85; }
+.badge.video {
+  max-width: 160px; height: 20px; border-top: 0; border-radius: 0 0 9px 9px; overflow: hidden;
+  transition: max-width 0.25s, height 0.25s, background 0.25s, opacity 0.25s;
+}
+.badge.video.quiet {
+  max-width: 36px; height: 4px; padding: 0; border: 0; border-radius: 0 0 4px 4px;
+  background: #8b5cf6; color: transparent; opacity: 0.8; box-shadow: none; pointer-events: none;
+}
 .spinner {
   width: 10px; height: 10px; border-radius: 50%;
   border: 2px solid rgba(255, 255, 255, 0.3); border-top-color: #fff;
   animation: spin 0.9s linear infinite;
 }
 @keyframes spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .spinner { animation: none; border-color: #fff; opacity: 0.7; } }
+@media (prefers-reduced-motion: reduce) { .badge.video { transition: none; } .spinner { animation: none; border-color: #fff; opacity: 0.7; } }
 .details {
   position: absolute; top: 0; left: 0;
   box-sizing: border-box; width: 300px; max-width: calc(100vw - ${2 * MARGIN}px);
@@ -98,6 +108,8 @@ interface Badge {
   node: HTMLElement;
   state: BadgeState;
   dismissed: boolean;
+  box: Box | null;
+  loudUntil: number;
 }
 
 export class BadgeLayer {
@@ -111,7 +123,10 @@ export class BadgeLayer {
   private closeTimer = 0;
   private frame = 0;
 
-  constructor(private readonly onChange: () => void) {
+  constructor(
+    private readonly onChange: () => void,
+    private readonly videos: () => HTMLVideoElement[],
+  ) {
     const shadow = this.host.attachShadow({ mode: 'open' });
     const style = document.createElement('style');
     style.textContent = STYLE;
@@ -130,6 +145,8 @@ export class BadgeLayer {
     const schedule = () => this.scheduleUpdate();
     addEventListener('scroll', schedule, { capture: true, passive: true });
     addEventListener('resize', schedule, { passive: true });
+    for (const type of ['pointermove', 'pointerdown'] as const) addEventListener(type, this.onPointer, { capture: true, passive: true });
+    for (const type of ['play', 'pause']) document.addEventListener(type, schedule, true);
     setInterval(() => this.badges.size && this.scheduleUpdate(), 750);
   }
 
@@ -154,7 +171,7 @@ export class BadgeLayer {
     if (!badge) {
       const node = document.createElement('div');
       node.setAttribute('role', 'button');
-      badge = { node, state, dismissed: false };
+      badge = { node, state, dismissed: false, box: null, loudUntil: 0 };
       const created = badge;
       node.addEventListener('click', (event) => {
         event.preventDefault();
@@ -195,6 +212,16 @@ export class BadgeLayer {
       this.update();
     });
   }
+
+  private readonly onPointer = ({ clientX, clientY }: PointerEvent) => {
+    for (const [element, badge] of this.badges) {
+      const { box } = badge;
+      if (!(element instanceof HTMLVideoElement) || !box) continue;
+      if (clientX < box.left || clientX > box.right || clientY < box.top || clientY > box.bottom) continue;
+      badge.loudUntil = performance.now() + QUIET_AFTER_MS;
+      if (badge.node.classList.contains('quiet')) this.scheduleUpdate();
+    }
+  };
 
   private show(element: Element): void {
     clearTimeout(this.closeTimer);
@@ -237,7 +264,8 @@ export class BadgeLayer {
     const badge = anchor.getBoundingClientRect();
     const width = this.details.offsetWidth;
     const height = this.details.offsetHeight;
-    const x = Math.min(Math.max(badge.right - width, MARGIN), viewportWidth - width - MARGIN);
+    const left = anchor.classList.contains('video') ? (badge.left + badge.right - width) / 2 : badge.right - width;
+    const x = Math.min(Math.max(left, MARGIN), viewportWidth - width - MARGIN);
     const below = badge.bottom + GAP;
     const y = below + height <= viewportHeight - MARGIN ? below : Math.max(badge.top - GAP - height, MARGIN);
     this.details.style.transform = `translate(${Math.round(x - origin.left)}px, ${Math.round(y - origin.top)}px)`;
@@ -247,6 +275,7 @@ export class BadgeLayer {
     if (!this.host.isConnected) document.documentElement.append(this.host);
     const viewportWidth = document.documentElement.clientWidth || innerWidth;
     const viewportHeight = document.documentElement.clientHeight || innerHeight;
+    const videoBoxes = this.videos().map((video) => video.getBoundingClientRect());
     const origins = new Map([this.page, this.screen].map((layer) => [layer, layer.getBoundingClientRect()]));
     for (const [element, badge] of [...this.badges]) {
       if (!element.isConnected) {
@@ -258,20 +287,27 @@ export class BadgeLayer {
       const height = badge.node.offsetHeight || 22;
       const clip = visibleBox(element, viewportWidth, viewportHeight);
       const box = clip?.box;
-      const x = box ? box.right - INSET - width : 0;
-      const y = box ? box.top + INSET : 0;
+      const video = element instanceof HTMLVideoElement ? element : null;
+      const x = !box ? 0 : video ? (box.left + box.right - width) / 2 : box.right - INSET - width;
+      const y = !box ? 0 : video ? box.top : box.top + INSET;
       const visible =
         !!box &&
         box.right - box.left >= width + 2 * INSET &&
         box.bottom - box.top >= height + 2 * INSET &&
         isRendered(element) &&
+        (!!video || !isStillOf(element.getBoundingClientRect(), videoBoxes)) &&
         !this.isCovered(element, x + width / 2, y + height / 2);
       badge.node.hidden = !visible;
+      if (visible && !badge.box) badge.loudUntil = performance.now() + QUIET_AFTER_MS;
+      badge.box = visible ? box : null;
       if (!visible || !clip) continue;
       const layer = clip.fixed ? this.screen : this.page;
       const origin = origins.get(layer)!;
       this.place(badge.node, layer);
-      badge.node.style.transform = `translate(${Math.round(x - origin.left)}px, ${Math.round(y - origin.top)}px)`;
+      const left = video ? x + width / 2 : x;
+      badge.node.style.transform = `translate(${Math.round(left - origin.left)}px, ${Math.round(y - origin.top)}px)${video ? ' translateX(-50%)' : ''}`;
+      badge.node.classList.toggle('video', !!video);
+      if (video) badge.node.classList.toggle('quiet', !video.paused && element !== this.open && performance.now() > badge.loudUntil);
     }
     const open = this.open && this.badges.get(this.open);
     if (open && open.node.hidden) this.close();
@@ -324,6 +360,19 @@ function visibleBox(element: Element, viewportWidth: number, viewportHeight: num
     }
   }
   return box.right > box.left && box.bottom > box.top ? { box, fixed } : null;
+}
+
+function isStillOf(image: Box, videos: Box[]): boolean {
+  const area = ({ left, top, right, bottom }: Box) => Math.max(right - left, 0) * Math.max(bottom - top, 0);
+  return videos.some((video) => {
+    const shared = area({
+      left: Math.max(image.left, video.left),
+      top: Math.max(image.top, video.top),
+      right: Math.min(image.right, video.right),
+      bottom: Math.min(image.bottom, video.bottom),
+    });
+    return shared > 0 && shared / (area(image) + area(video) - shared) >= STILL_OVERLAP;
+  });
 }
 
 function isDisplayed(state: BadgeState, options: DisplayOptions): boolean {
