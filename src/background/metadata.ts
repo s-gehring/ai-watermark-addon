@@ -54,7 +54,7 @@ export function detectAiMetadata(bytes: Uint8Array): MetadataReason | null {
     if (pattern.test(text)) return reason;
   }
   if (IPTC_AI_FIELD.test(text) && !OTHER_SOURCE_TYPE.test(text)) return 'ai-generated';
-  if (text.includes('Dreamina/') && /c2pa/.test(text) && /Dreamina\/\d+\.\d/.test(text)) return 'dreamina';
+  if (text.includes('Dreamina/') && /c2pa/.test(text) && /Dreamina\/(?:\d+\.\d| c2pa-tool\/)/.test(text)) return 'dreamina';
   const exifText = text.slice(0, EXIF_REGION).replaceAll('\x00', '');
   if (/Steps: \d+,\s*Sampler: /.test(exifText)) return 'stable-diffusion';
   if (AIGC_LABEL.test(exifText)) return 'aigc-label';

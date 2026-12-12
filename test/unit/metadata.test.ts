@@ -216,6 +216,12 @@ describe('detectAiMetadata', () => {
     expect(detectAiMetadata(jpegWith(`JP\x00\x01\x00\x00\x00\x01jumbjumdc2pa${actions}${claim}`))).toBe('dreamina');
   });
 
+  it('detects the claim generator of Dreamina without a version', () => {
+    const actions = '&jumdcbor\x00\x11\x00\x10\x80\x00\x00\xaa\x008\x9bq\x03c2pa.actions\x00\x00\x00\x00qcbor\xa1gactions\x81\xa4factionlc2pa.createddwhent2026-09-25T02:37:31ZmsoftwareAgentiDreamina/jparameters\xa1dfromf513641';
+    const claim = 'c2pa.claim\x00\x00\x00\x01\xebcbor\xa7idc:formatdjpegjinstanceIDx,xmp:iid:bee6da50-ac97-4fd8-b149-cabf4c650dd0oclaim_generatorx(Dreamina/ c2pa-tool/0.1.0 c2pa-rs/0.31.3';
+    expect(detectAiMetadata(jpegWith(`JP\x00\x01\x00\x00\x00\x01jumbjumdc2pa${actions}${claim}`))).toBe('dreamina');
+  });
+
   it('does not treat a mention of Dreamina outside C2PA as its manifest', () => {
     expect(detectAiMetadata(jpegWith('<dc:description>Tried Dreamina/2.0 today</dc:description>'))).toBeNull();
     expect(detectAiMetadata(pngWith('caBX', 'jumdc2pa..claim_generatoriDreamina'))).toBeNull();
