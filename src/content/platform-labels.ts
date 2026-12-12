@@ -1,4 +1,4 @@
-import type { BackgroundRequest, Platform, Verdict } from '../shared/messages';
+import type { BackgroundRequest, ImagePlatform, Verdict } from '../shared/messages';
 import { commonsFilePage, deviantArtLabels, hasAiCategory, labelKeyOf, LOOKUP_BATCH, platformOf, type LookupPlatform } from '../shared/platform-labels';
 
 const BATCH_DELAY_MS = 50;
@@ -70,7 +70,7 @@ export class PlatformLabels {
   private timer = 0;
 
   private constructor(
-    private readonly platform: Platform,
+    private readonly platform: ImagePlatform,
     private readonly readPage: PageLabels | null,
     private readonly lookup: Lookup | null,
     private readonly batchSize: number,

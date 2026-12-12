@@ -36,7 +36,11 @@ export type WatermarkScheme =
   | 'meta-visible'
   | 'dalle-visible';
 
-export type Platform = 'pixiv' | 'deviantart' | 'commons';
+export type ImagePlatform = 'pixiv' | 'deviantart' | 'commons';
+
+export type VideoPlatform = 'youtube' | 'tiktok';
+
+export type Platform = ImagePlatform | VideoPlatform;
 
 export type CheckStatus = 'clear' | 'off';
 
@@ -62,6 +66,7 @@ export type BackgroundRequest =
   | { type: 'classify'; id: number; url: string; page: string; bytes?: ArrayBuffer; original?: string[] }
   | { type: 'out-of-view'; ids: number[] }
   | { type: 'drop-requests' }
+  | { type: 'video-label'; url: string }
   | { type: 'platform-labels'; platform: 'pixiv' | 'commons'; keys: string[]; page: string }
   | { type: 'page-stats'; stats: FrameStats; initial: boolean };
 

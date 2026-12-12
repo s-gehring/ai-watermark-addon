@@ -331,10 +331,9 @@ function isDisplayed(state: BadgeState, options: DisplayOptions): boolean {
 }
 
 function isRendered(element: Element): boolean {
-  if (typeof element.checkVisibility === 'function') {
-    return element.checkVisibility({ opacityProperty: true, visibilityProperty: true });
-  }
-  return true;
+  if (typeof element.checkVisibility !== 'function') return true;
+  const painted = element instanceof HTMLVideoElement ? parentOf(element) : element;
+  return element.checkVisibility({ visibilityProperty: true }) && (painted?.checkVisibility({ opacityProperty: true }) ?? true);
 }
 
 function render(badge: Badge, options: DisplayOptions): void {
@@ -400,6 +399,8 @@ const PLATFORM_NAMES: Record<Platform, string> = {
   pixiv: 'pixiv',
   deviantart: 'DeviantArt',
   commons: 'Commons',
+  youtube: 'YouTube',
+  tiktok: 'TikTok',
 };
 
 const SCHEME_NAMES: Record<WatermarkScheme, string> = {

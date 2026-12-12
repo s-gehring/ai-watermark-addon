@@ -127,6 +127,21 @@ Measured with a script over the 4,906 images of the model measurement and the 2,
   - **False positives:** none of the new checks flags any of about 38,000 local images of the measurement, the SynthID, visible-mark and watermark sets, among them all real photos, paintings and thumbnails. The checks add about 3 % to the time of the metadata scan.
   - **Not added:** Reve's XMP `CreatorTool: reve.com`, described by other tools, because no real file with it was found.
 
+## Videos
+
+- **Metadata:** of 59 original exports of AI video generators (samples of [remove-ai-watermarks](https://github.com/wiltodelta/remove-ai-watermarks), December 2026), 45 are flagged. The other 14 carry no label that the add-on reads: 8 from Dreamina, 4 from Higgsfield, 1 from Kling and 1 from LTX 2.5.
+- **False positives:** none found. Of 185 other MP4 and MOV files from 63 Hugging Face datasets (phones, action cameras, dashcams, drones and others), 4 are flagged, all of them ComfyUI exports from a dataset of AI videos.
+- **Traffic:** 1 or 2 requests and 64 to 71 KB per file.
+- **YouTube:** 11 of the 24 first search results for AI videos carry YouTube's label.
+- **TikTok:** 8 of 17 videos that a dataset lists as AI-labeled show the label on their page.
+- **Checked on real pages** (Chrome with the built add-on, 2026-12-12): a labeled YouTube video, a labeled Short and a labeled TikTok video got the badge. The videos opened after them, a video with only the dubbing notice and an unlabeled TikTok video did not.
+
+### Limitations
+
+- AI videos without a label stay without a badge.
+- Uploads to video platforms are recompressed and lose their metadata.
+- A C2PA manifest that names AI only for a part of the video (an ingredient) also counts.
+
 ## SynthID watermark
 
 ### Google

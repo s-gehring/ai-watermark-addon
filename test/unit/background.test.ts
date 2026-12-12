@@ -231,6 +231,17 @@ describe('background', () => {
     expect(prepare.mock.calls.map(([, original]) => original?.bytes.byteLength ?? 0)).toEqual([1024, 0]);
   });
 
+  it('reads the AI label of a video once, but asks again after a failed request', async () => {
+    const label = () => onMessage({ type: 'video-label', url: 'https://a.test/1.mp4' }, from(1));
+    const manifest = 'digitalsourcetype/trainedAlgorithmicMedia';
+    const video = Uint8Array.from(`\0\0\0\x08ftyp\0\0\0${String.fromCharCode(8 + manifest.length)}uuid${manifest}`, (char) => char.charCodeAt(0));
+    fetched.mockResolvedValueOnce(new Response(null, { status: 503 })).mockResolvedValueOnce(new Response(video, { status: 206 }));
+    expect(await label()).toBeNull();
+    expect(await label()).toBe('ai-generated');
+    expect(await label()).toBe('ai-generated');
+    expect(fetched).toHaveBeenCalledTimes(2);
+  });
+
   it('counts only the tab in front of the window that was focused last as the tab in front', async () => {
     await running('https://a.test/1.jpg', from(1));
     expect(tabsQuery).toHaveBeenCalledWith({ active: true, lastFocusedWindow: true });

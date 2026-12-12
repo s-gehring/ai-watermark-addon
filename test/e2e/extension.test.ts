@@ -120,6 +120,32 @@ function withXmp(jpeg: Buffer, xmp: string): Buffer {
   return Buffer.concat([jpeg.subarray(0, 2), header, payload, jpeg.subarray(2)]);
 }
 
+function mp4Box(type: string, ...payload: (Buffer | string)[]): Buffer {
+  const body = Buffer.concat(payload.map((part) => (typeof part === 'string' ? Buffer.from(part, 'latin1') : part)));
+  const header = Buffer.alloc(8);
+  header.writeUInt32BE(8 + body.length, 0);
+  header.write(type, 4, 'latin1');
+  return Buffer.concat([header, body]);
+}
+
+const MP4_START = mp4Box('ftyp', 'isom\x00\x00\x02\x00isomiso2avc1mp41');
+const MP4_MEDIA = mp4Box('mdat', Buffer.alloc(300_000));
+const VIDEOS: Record<string, Buffer> = {
+  '/manifest.mp4': Buffer.concat([MP4_START, mp4Box('uuid', XMP_AI), MP4_MEDIA, mp4Box('moov')]),
+  '/aigc.mp4': Buffer.concat([MP4_START, MP4_MEDIA, mp4Box('moov', mp4Box('udta', mp4Box('meta', 'AIGC{"Label":"1"}')))]),
+  '/unlabeled.mp4': Buffer.concat([MP4_START, MP4_MEDIA, mp4Box('moov', mp4Box('udta', 'Lavf62.12.102'))]),
+};
+
+const VIDEO_PAGE = `<!doctype html>
+<html><head><meta charset="utf-8"><style>video { display: block; width: 320px; height: 240px; margin: 8px; } #tiny { width: 100px; height: 100px; }</style></head><body>
+  <video id="unlabeled" src="/unlabeled.mp4"></video>
+  <video id="tiny" src="/manifest.mp4?tiny"></video>
+  <video id="manifest" src="/manifest.mp4"></video>
+  <video id="source"><source src="/manifest.mp4?source" type="video/mp4"></video>
+  <video id="aigc" src="/aigc.mp4" preload="none"></video>
+  <div><video id="transparent" src="/aigc.mp4?transparent" style="opacity: 0"></video></div>
+</body></html>`;
+
 const PAGE = `<!doctype html>
 <html><head><meta charset="utf-8"><style>
   body { margin: 0; padding-bottom: 1400px; font: 14px sans-serif; }
@@ -329,7 +355,15 @@ beforeAll(async () => {
           'content-security-policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' blob:; connect-src 'self'",
         })
         .end(STRICT_PAGE);
-    else if (path === '/shadow') res.writeHead(200, { 'content-type': 'text/html' }).end(SHADOW_PAGE);
+    else if (path === '/videos') res.writeHead(200, { 'content-type': 'text/html' }).end(VIDEO_PAGE);
+    else if (VIDEOS[path]) {
+      const file = VIDEOS[path];
+      const [, first, last] = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range ?? '') ?? [];
+      const start = Number(first ?? 0);
+      const end = Math.min(last ? Number(last) : Infinity, file.length - 1);
+      if (first === undefined || path === '/manifest.mp4') res.writeHead(200, { 'content-type': 'video/mp4' }).end(file);
+      else res.writeHead(206, { 'content-type': 'video/mp4', 'content-range': `bytes ${start}-${end}/${file.length}` }).end(file.subarray(start, end + 1));
+    } else if (path === '/shadow') res.writeHead(200, { 'content-type': 'text/html' }).end(SHADOW_PAGE);
     else if (path === '/removed-frame') res.writeHead(200, { 'content-type': 'text/html' }).end(REMOVED_FRAME_PAGE);
     else if (path === '/frame') res.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><body><div></div></body>');
     else if (path === '/busy') res.writeHead(200, { 'content-type': 'text/html' }).end(BUSY_PAGE);
@@ -840,6 +874,21 @@ describe('page that is left while its images wait', () => {
     expect(await cleanCount()).toBeLessThan(5);
     await leaveForNextPage();
   }, 120_000);
+});
+
+describe('page with videos', () => {
+  it('marks large videos with an AI label in their metadata, even while the player draws over a transparent one, and leaves the others without a badge', async () => {
+    await driver.get(`${origin}/videos`);
+    const badges = await waitForBadges({ manifest: ['ai'], source: ['ai'], aigc: ['ai'], transparent: ['ai'] });
+    expect(badges.map(({ owner, kind }) => [owner, kind]).sort()).toEqual([
+      ['aigc', 'ai'],
+      ['manifest', 'ai'],
+      ['source', 'ai'],
+      ['transparent', 'ai'],
+    ]);
+    await driver.actions().move(await badgeCenter('aigc')).perform();
+    expect(await openDetails()).toEqual({ rows: ['hit', 'off', 'off'], models: [] });
+  }, 60_000);
 });
 
 describe('page with a strict content security policy', () => {
