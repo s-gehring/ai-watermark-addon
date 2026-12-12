@@ -4,7 +4,7 @@ import type { ChromeRequest } from './protocol';
 
 type Listener = (message: unknown, sender: chrome.runtime.MessageSender) => unknown;
 
-const ANSWERED: ReadonlySet<unknown> = new Set<BackgroundRequest['type']>(['classify', 'platform-labels']);
+const ANSWERED: ReadonlySet<unknown> = new Set<BackgroundRequest['type']>(['classify', 'platform-labels', 'video-label']);
 const START_ENGINE: ChromeRequest = { type: 'start-engine' };
 
 function encode(value: unknown): unknown {

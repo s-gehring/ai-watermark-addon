@@ -1,11 +1,12 @@
 import { LruCache } from '../shared/lru';
-import { CANCELLED, type BackgroundRequest, type Verdict } from '../shared/messages';
+import { CANCELLED, type BackgroundRequest, type MetadataReason, type Verdict } from '../shared/messages';
 import { loadSettings, onSettingsChanged, type Settings } from '../shared/settings';
 import { prepare, WORKER_LOST } from './inference';
 import { PageBudget } from './page-budget';
 import { PlatformLookup } from './platform-lookup';
 import { firstResult } from './queue';
 import { JobBoard, Lane, type Asker, type Job } from './scheduler';
+import { aiLabelOfVideo, rangeLoader } from './video-metadata';
 import type { EncodedImage } from './worker';
 
 const MAX_BYTES = 40 * 1024 * 1024;
@@ -14,6 +15,7 @@ const MAX_ORIGINAL_BYTES_PER_PAGE = 64 * 1024 * 1024;
 const MAX_LABEL_REQUESTS_PER_PAGE = 10;
 
 const cache = new LruCache<string, Verdict>(2000);
+const videoLabels = new LruCache<string, { reason: MetadataReason | null }>(500);
 const board = new JobBoard<Verdict>();
 const inference = new Lane(activeTabs);
 const originals = new Lane(activeTabs, 2);
@@ -105,6 +107,14 @@ function classifyCached(request: ClassifyRequest, asker: Asker): Promise<Verdict
   });
 }
 
+async function videoLabel(url: string): Promise<MetadataReason | null> {
+  const known = videoLabels.get(url);
+  if (known) return known.reason;
+  const reason = await aiLabelOfVideo(rangeLoader(url));
+  videoLabels.set(url, { reason });
+  return reason;
+}
+
 browser.tabs.onRemoved.addListener((tabId) => {
   board.leaveTab(tabId);
   originalBudget.forgetTab(tabId);
@@ -117,6 +127,7 @@ browser.runtime.onMessage.addListener((message: unknown, sender) => {
   if (request?.type === 'classify') {
     return classifyCached(request, { tabId, frameId, id: request.id, page: request.page });
   }
+  if (request?.type === 'video-label') return videoLabel(request.url).catch(() => null);
   if (request?.type === 'out-of-view') {
     board.setOutOfView(tabId, frameId, new Set(request.ids));
     return undefined;

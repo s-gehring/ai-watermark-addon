@@ -7,6 +7,8 @@
 - images loaded later as well (lazy loading, infinite scroll, `srcset` changes); an image is checked only once it gets close to the visible area
 - SVGs are skipped
 
+Videos have their own, shorter check, see [Videos](#videos).
+
 ## Pipeline
 
 The background script fetches each image again (in Firefox usually from the HTTP cache, in Chrome from the network), so images from other domains can be checked without a CORS header. Metadata scan, decoding, the SynthID check and inference run in a Web Worker to keep the popup and background script responsive. In Chrome the background service worker cannot start a Web Worker, so the background script runs in an offscreen document that the service worker opens; the service worker keeps the toolbar badge and passes tab, storage and settings events to it. Results are cached per URL. Images are checked one after another: first those in view on the tab in front, then the rest of that tab, then other tabs. Requests of a page that was left or closed are dropped. One image takes about 0.8 s in Firefox.
@@ -25,7 +27,17 @@ Badge "AI · pixiv", "AI · DeviantArt" or "AI · Commons". These platforms mark
 
 A request asks for all large images of the page at once, so a page view usually needs one. Requests go only to the platform whose page is open (pixiv with the user's session, Commons anonymously), come from the background script, are cached, and stop after 10 per page view.
 
-The three checks below wait up to 0.8 s for the label. A label that arrives in time decides alone: the image is neither fetched again nor scored. A label that arrives later replaces the badge of the checks. A work without a label goes through the checks. So does a work whose label stays unknown (failed request, limit reached, no answer for it); it is asked again on the next page view. The labels are set by uploaders, so a missing label says nothing. The option "Read the AI labels of pixiv, DeviantArt and Wikimedia Commons" switches this off.
+The three checks below wait up to 0.8 s for the label. A label that arrives in time decides alone: the image is neither fetched again nor scored. A label that arrives later replaces the badge of the checks. A work without a label goes through the checks. So does a work whose label stays unknown (failed request, limit reached, no answer for it); it is asked again on the next page view. The labels are set by uploaders, so a missing label says nothing. The option "Read the AI labels of pixiv, DeviantArt, Wikimedia Commons, YouTube and TikTok" switches this off.
+
+## Videos
+
+`<video>` elements of the same minimum size get a badge only if something says that they are AI-generated. A missing label proves nothing, so there is no green check mark, and the frames are not analyzed.
+
+- **YouTube** (badge "AI · YouTube"): the notice "How this was made" below a video on the watch page and on Shorts, recognized by its link to YouTube's help page on altered or synthetic content. The notice for automatic dubbing links to a different page and does not count. Ads get no badge.
+- **TikTok** (badge "AI · TikTok"): the AI tag in the description of a video, set by the creator or by TikTok.
+- **Metadata** (badge "AI · Metadata"): the labels of the [metadata check](#1-metadata) in MP4 and MOV files that the page embeds by URL. The background script walks through the top-level boxes of the file with range requests of 64 KB and reads the `uuid` box (C2PA, XMP) and the metadata boxes in `moov` (AIGC label, ComfyUI graph). It stops after 8 requests or 4 MB.
+
+The platform labels are read from the page without a request, only on www.youtube.com and www.tiktok.com, not in embedded players and not on the mobile site m.youtube.com. Streamed videos (`blob:` URLs, as on most video platforms) have no file whose metadata could be read. The settings for platform labels and metadata apply to videos, too.
 
 ## 1. Metadata
 

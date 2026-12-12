@@ -21,6 +21,8 @@ Every image whose shorter side is at least 200 px goes through up to three check
 | **SynthID watermark** | the invisible watermark that Google (Gemini, Imagen) and, since May 2026, OpenAI (ChatGPT, API) embed in generated images, measured in the pixels; also the watermark of Amazon Nova Canvas, the Stable Diffusion, SDXL and FLUX `invisible-watermark` in unmodified PNGs, the tiled pattern of ByteDance (Doubao, Jimeng) at the original size and the visible marks of Gemini, Kling, Grok, Doubao, Jimeng, Qwen, Meta AI, Bing Image Creator and DALL·E 2 | AI · Watermark |
 | **Model** | a ViT classifier ([Detectra fine-tuned on OpenFake](https://huggingface.co/s-gehring/detectra-openfake)) run with ONNX Runtime Web | AI 97 %; as an option, AI? 87 % for scores from 80 % up to the threshold |
 
+**Videos** get a badge if their file or their platform says that they are AI-generated: the metadata of embedded MP4 and MOV files (badge "AI · Metadata") and the AI labels on www.youtube.com and www.tiktok.com (badge "AI · YouTube" or "AI · TikTok"). The frames are not analyzed, so a video without a badge can still be AI-generated.
+
 There is no public SynthID detector. The add-on reconstructs a fixed part of the watermark from public sample images and compares image spectra against it. [docs/how-it-works.md](docs/how-it-works.md) explains all three checks.
 
 ## How well it works
@@ -33,6 +35,7 @@ There is no public SynthID detector. The add-on reconstructs a fixed part of the
 - **Visible Bing, Meta AI and DALL·E 2 marks:** find 33 of 41 Bing Image Creator images from a Reddit dataset (80 %), also after downscaling and recompression, 3 of 4 Meta AI images and both DALL·E 2 images with the color bar, and none of about 12,500 images without them. The Meta AI and DALL·E 2 test sets are tiny, and marks on bright or busy backgrounds and cropped images are missed.
 - **ByteDance tile pattern:** finds all 8 Doubao and Jimeng images with the pattern at the original size, also after JPEG 80, and none of about 9,100 images without it. Scaled or cropped copies are missed.
 - **Metadata:** reliable when present, but many platforms strip metadata on upload.
+- **Videos:** the metadata check finds 45 of 59 original exports of AI video generators and flags none of 181 other videos. Uploads to video platforms lose their metadata, so there only the platform's label counts, and many AI videos do not have one.
 
 The badge is a hint, not proof. Full numbers and limitations are in [docs/accuracy.md](docs/accuracy.md).
 
@@ -48,7 +51,8 @@ For Chrome, every GitHub release also carries `ai-watermark-<version>-chrome.zip
 
 - All checks run locally in a Web Worker. The add-on sends no data to any third party and has no telemetry.
 - To read the original bytes of images from other domains, the add-on fetches each image a second time from the same URL. Firefox usually serves it from the browser cache; Chrome keeps the add-on's requests apart from the page's cache and downloads the image again. If the page offers a larger version of an image from the same site, it also loads that file for the metadata and watermark checks and, for small images, the model.
-- On pixiv and on Wikimedia pages the add-on asks the site itself for the AI labels of the images shown, usually with one request per page view. On DeviantArt it reads them from the page. This can be switched off in the settings.
+- On pixiv and on Wikimedia pages the add-on asks the site itself for the AI labels of the images shown, usually with one request per page view. On DeviantArt, YouTube and TikTok it reads them from the page. This can be switched off in the settings.
+- For the metadata of an embedded video the add-on requests parts of the file from the same URL, usually 64 KB and at most 4 MB.
 - `<all_urls>` is needed to find and fetch images on any page, `storage` to keep your settings. In Chrome, `offscreen` lets the add-on run its checks in a hidden extension page, because Chrome's background service worker cannot start a Web Worker.
 
 ## Build from source
