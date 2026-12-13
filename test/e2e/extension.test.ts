@@ -136,6 +136,7 @@ const PLAYABLE_MP4 = Buffer.from(
 );
 const VIDEOS: Record<string, Buffer> = {
   '/sora.mp4': readFileSync(new URL('../unit/fixtures/visible-watermark/sora.mp4', import.meta.url)),
+  '/suspicious.mp4': readFileSync(new URL('fixtures/suspicious.mp4', import.meta.url)),
   '/playing.mp4': Buffer.concat([PLAYABLE_MP4, mp4Box('uuid', XMP_AI)]),
   '/manifest.mp4': Buffer.concat([MP4_START, mp4Box('uuid', XMP_AI), MP4_MEDIA, mp4Box('moov')]),
   '/aigc.mp4': Buffer.concat([MP4_START, MP4_MEDIA, mp4Box('moov', mp4Box('udta', mp4Box('meta', 'AIGC{"Label":"1"}')))]),
@@ -154,6 +155,9 @@ const VIDEO_PAGE = `<!doctype html>
 
 const LOGO_PAGE = `<!doctype html>
 <html><body style="margin:0"><video id="sora" src="/sora.mp4" autoplay muted loop></video></body></html>`;
+
+const SUSPICIOUS_PAGE = `<!doctype html>
+<html><body style="margin:0"><video id="suspicious" src="/suspicious.mp4" autoplay muted loop></video></body></html>`;
 const PLAYER_PAGE = `<!doctype html>
 <html><head><meta charset="utf-8"><style>body { margin: 0; } #player { position: relative; margin: 40px; width: 480px; height: 360px; } #player > * { position: absolute; width: 480px; height: 360px; }</style></head><body>
   <div id="player"><img src="/ai.jpg?still"><video src="/playing.mp4" autoplay muted loop></video></div>
@@ -369,6 +373,7 @@ beforeAll(async () => {
         })
         .end(STRICT_PAGE);
     else if (path === '/logo') res.writeHead(200, { 'content-type': 'text/html' }).end(LOGO_PAGE);
+    else if (path === '/suspicious') res.writeHead(200, { 'content-type': 'text/html' }).end(SUSPICIOUS_PAGE);
     else if (path === '/player') res.writeHead(200, { 'content-type': 'text/html' }).end(PLAYER_PAGE);
     else if (path === '/videos') res.writeHead(200, { 'content-type': 'text/html' }).end(VIDEO_PAGE);
     else if (VIDEOS[path]) {
@@ -549,7 +554,7 @@ async function pendingCount(): Promise<number> {
   );
 }
 
-async function waitForBadges(expected: Record<string, string[]>): Promise<BadgeInfo[]> {
+async function waitForBadges(expected: Record<string, string[]>, timeout = 30_000): Promise<BadgeInfo[]> {
   let last: BadgeInfo[] = [];
   await driver.wait(async () => {
     last = await visibleBadges();
@@ -557,7 +562,7 @@ async function waitForBadges(expected: Record<string, string[]>): Promise<BadgeI
       last.some((b) => b.owner === owner && kinds.includes(b.kind)),
     );
     return matched && (await pendingCount()) === 0;
-  }, 30_000).catch(() => {});
+  }, timeout).catch(() => {});
   return last;
 }
 
@@ -631,10 +636,10 @@ async function onOptionsPage<T>(action: () => Promise<T>): Promise<T> {
   }
 }
 
-async function saveOptions(values: Record<string, boolean | number>): Promise<{ possibleDisabled: boolean }> {
+async function saveOptions(values: Record<string, boolean | number | string>): Promise<{ possibleDisabled: boolean }> {
   return onOptionsPage(async () => {
     await driver.wait(() => driver.executeScript(() => document.querySelector<HTMLOutputElement>('#thresholdValue')!.value !== ''), 10_000);
-    await driver.executeScript((changed: Record<string, boolean | number>) => {
+    await driver.executeScript((changed: Record<string, boolean | number | string>) => {
       const form = document.querySelector('form')!;
       for (const [name, value] of Object.entries(changed)) {
         const input = form.elements.namedItem(name) as HTMLInputElement;
@@ -941,6 +946,23 @@ describe('page with videos', () => {
     await driver.actions().move(await badgeCenter('sora')).perform();
     expect((await openDetails())?.rows).toEqual(['clear', 'hit', 'off']);
   }, 60_000);
+
+  it('marks a playing video whose frames the model scores above the threshold, but not while that check is switched off', async () => {
+    try {
+      await saveOptions({ videoCheck: 'off' });
+      await driver.get(`${origin}/suspicious`);
+      await driver.sleep(5000);
+      await saveOptions({ videoCheck: 'thorough' });
+      const badges = await waitForBadges({ suspicious: ['possible'] }, 120_000);
+      expect(badges).toMatchObject([{ kind: 'possible', text: expect.stringMatching(/^AI\?9[789] %$/) }]);
+      await driver.actions().move(await badgeCenter('suspicious')).perform();
+      expect((await openDetails())?.rows).toEqual(['clear', 'off', 'maybe']);
+      await saveOptions({ videoCheck: 'off' });
+      await driver.wait(async () => !(await visibleBadges()).length, 10_000);
+    } finally {
+      await saveOptions({ videoCheck: 'economical' });
+    }
+  }, 180_000);
 
   it('shrinks the badge of a playing video until the pointer moves over it or the video pauses', async () => {
     await driver.get(`${origin}/player`);

@@ -41,6 +41,12 @@ describe('fromStorage', () => {
 describe('possibleFrom', () => {
   const switchedOn = { ...DEFAULT_SETTINGS, showPossible: true };
 
+  it('scores videos economically unless another known level is stored', () => {
+    expect(normalizeSettings({}).videoCheck).toBe('economical');
+    expect(normalizeSettings({ videoCheck: 'full' }).videoCheck).toBe('economical');
+    expect(normalizeSettings({ videoCheck: 'off' }).videoCheck).toBe('off');
+  });
+
   it('has no second badge tier by default', () => {
     expect(possibleFrom(DEFAULT_SETTINGS)).toBeNull();
     expect(possibleFrom(normalizeSettings({}))).toBeNull();

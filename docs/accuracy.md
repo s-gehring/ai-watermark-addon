@@ -136,10 +136,23 @@ Measured with a script over the 4,906 images of the model measurement and the 2,
 - **TikTok:** 8 of 17 videos that a dataset lists as AI-labeled show the label on their page.
 - **Sora logo:** found in 17 of 24 YouTube videos from searches for Sora videos (20 frames per video, read in Chrome as the add-on reads them). Of the other 7, one shows the logo too briefly, in 6 no logo was seen in a look at one frame each. No hit in 44 other YouTube videos (vlogs, football, nature, news, cooking, travel; 772 frames) and in 3,818 real images, where the highest score was 0.63; a hit needs 0.7 in two frames. The search takes about 0.1 s per frame.
 - **Checked on real pages** (Chrome with the built add-on, 2026-12-12): a labeled YouTube video, a labeled Short and a labeled TikTok video got the badge. The videos opened after them, a video with only the dubbing notice and an unlabeled TikTok video did not.
+- **AI score:** measured on YouTube videos, read in Chrome, with the threshold of 97.5 % for the median of eight frames. The threshold was picked on these videos. The real videos were published before 2022.
+
+  | | marked |
+  |---|---|
+  | AI videos, first 24 seconds | 19 of 53 |
+  | of these without YouTube's label | 16 of 36 |
+  | tutorials and other videos that only partly show AI footage, first 24 seconds | 6 of 51 |
+  | real videos, first 24 seconds | 0 of 86 |
+  | real videos of 3 to 60 minutes, five sections each | 3 of 51 (4 of 254 sections) |
+
+  The marked long videos are two animated short films and a list of the best films of a year.
+- **Load of the AI score** (whole browser while a 720p video plays, M4 Pro): in Firefox on WASM about 11 % of a CPU core with the economical and 20 % with the thorough setting, in Chrome on WebGPU about 1 % of a core and no measurable difference on the GPU.
 
 ### Limitations
 
-- AI videos without a label or a visible mark stay without a badge.
+- More than half of the AI videos without a label or a visible mark get no badge, and AI scenes shorter than about 12 seconds are usually missed (20 seconds where the model runs on WASM).
+- Videos that end before eight frames are scored get no AI score, unless they loop.
 - Uploads to video platforms are recompressed and lose their metadata.
 - A C2PA manifest that names AI only for a part of the video (an ingredient) also counts, and so does a short AI clip with a logo in a longer video.
 - Only the first 30 seconds of playback are searched for visible marks. The logos that Hailuo, Vidu, Veo and Kling 3.0 put into videos are not covered.

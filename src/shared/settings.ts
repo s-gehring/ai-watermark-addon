@@ -1,5 +1,9 @@
 import model from '../../model.json';
 
+export const VIDEO_CHECKS = ['off', 'economical', 'thorough'] as const;
+
+export type VideoCheck = (typeof VIDEO_CHECKS)[number];
+
 export interface Settings {
   enabled: boolean;
   minSize: number;
@@ -7,6 +11,7 @@ export interface Settings {
   checkMetadata: boolean;
   checkWatermark: boolean;
   checkPlatform: boolean;
+  videoCheck: VideoCheck;
   includeBackgrounds: boolean;
   showScore: boolean;
   showChecked: boolean;
@@ -21,6 +26,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   checkMetadata: true,
   checkWatermark: true,
   checkPlatform: true,
+  videoCheck: 'economical',
   includeBackgrounds: true,
   showScore: true,
   showChecked: true,
@@ -50,6 +56,7 @@ export function normalizeSettings(raw: unknown): Settings {
     checkMetadata: bool('checkMetadata'),
     checkWatermark: bool('checkWatermark'),
     checkPlatform: bool('checkPlatform'),
+    videoCheck: VIDEO_CHECKS.find((level) => level === input.videoCheck) ?? DEFAULT_SETTINGS.videoCheck,
     includeBackgrounds: bool('includeBackgrounds'),
     showScore: bool('showScore'),
     showChecked: bool('showChecked'),

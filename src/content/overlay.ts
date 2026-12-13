@@ -1,5 +1,5 @@
 import model from '../../model.json';
-import { EMPTY_STATS, type CheckStatus, type FrameStats, type Platform, type Verdict, type VerdictError, type WatermarkScheme } from '../shared/messages';
+import { EMPTY_STATS, type CheckStatus, type FrameStats, type Platform, type TimeRange, type Verdict, type VerdictError, type WatermarkScheme } from '../shared/messages';
 import { composedContains, LAYER_TAG, parentOf, styleOf } from './dom';
 
 const INSET = 6;
@@ -83,10 +83,12 @@ const STYLE = `
 type OkVerdict = Extract<Verdict, { ok: true }>;
 type ModelVerdict = Extract<Verdict, { ok: true; source: 'model' }>;
 
+type FramesVerdict = Extract<Verdict, { ok: true; source: 'frames' }>;
+
 export type BadgeState =
   | { kind: 'pending' }
   | { kind: 'ai'; verdict: OkVerdict }
-  | { kind: 'possible'; verdict: ModelVerdict }
+  | { kind: 'possible'; verdict: ModelVerdict | FramesVerdict }
   | { kind: 'clean'; verdict: ModelVerdict }
   | { kind: 'failed'; error: Exclude<VerdictError, 'cancelled'> };
 
@@ -184,8 +186,8 @@ export class BadgeLayer {
       this.place(node, this.page);
       this.badges.set(element, badge);
     }
+    if (!(isSuspectVideo(badge.state) && isSuspectVideo(state))) badge.dismissed = false;
     badge.state = state;
-    badge.dismissed = false;
     render(badge, this.options);
     if (element === this.open) this.renderDetails();
     this.onChange();
@@ -375,6 +377,10 @@ function isStillOf(image: Box, videos: Box[]): boolean {
   });
 }
 
+function isSuspectVideo(state: BadgeState): boolean {
+  return state.kind === 'possible' && state.verdict.source === 'frames';
+}
+
 function isDisplayed(state: BadgeState, options: DisplayOptions): boolean {
   return state.kind === 'ai' || state.kind === 'possible' || options.showChecked;
 }
@@ -512,6 +518,7 @@ function detailsContent(state: BadgeState, options: DisplayOptions): HTMLElement
 }
 
 function headline({ kind, verdict }: ScoredState): string {
+  if (verdict.source === 'frames') return browser.i18n.getMessage('detailsPossibleParts');
   return browser.i18n.getMessage(verdict.source === 'model' ? MODEL_RESULT[kind].headline : 'detailsLabeledAi');
 }
 
@@ -528,6 +535,12 @@ function checkList({ kind, verdict }: ScoredState, options: DisplayOptions): HTM
     verdict.source === 'metadata'
       ? row(message('badgeMetadata'), 'hit', message('detailsFound'), text('div', 'note', reasonText(verdict)))
       : statusRow(message('badgeMetadata'), verdict.metadata, message('detailsNoMetadata'));
+  if (verdict.source === 'frames') {
+    const note = text('div', 'note', [...verdict.parts.map(timeRange), message('detailsThreshold', [percent(model.sections.threshold)])].join(' · '));
+    const list = text('ul', 'checks');
+    list.append(metadata, row(message('detailsWatermark'), 'off', message('detailsSkipped')), row(message('detailsModels'), 'maybe', percent(verdict.score), note));
+    return list;
+  }
   const provider = verdict.source === 'synthid' && (verdict.provider === 'openai' ? 'SynthID, OpenAI' : 'SynthID, Google');
   const watermark =
     verdict.source === 'model'
@@ -590,6 +603,16 @@ function text(tag: string, className = '', content = ''): HTMLElement {
   if (className) node.className = className;
   if (content) node.textContent = content;
   return node;
+}
+
+function timeRange([from, to]: TimeRange): string {
+  return `${clock(from)}–${clock(to)}`;
+}
+
+function clock(seconds: number): string {
+  const total = Math.floor(seconds);
+  const [hours, minutes, rest] = [Math.floor(total / 3600), Math.floor(total / 60) % 60, String(total % 60).padStart(2, '0')];
+  return hours ? `${hours}:${String(minutes).padStart(2, '0')}:${rest}` : `${minutes}:${rest}`;
 }
 
 let percentFormat: Intl.NumberFormat | null = null;

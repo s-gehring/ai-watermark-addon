@@ -1,6 +1,6 @@
 import model from '../../model.json';
 import { localize } from '../shared/i18n';
-import { loadSettings, saveSettings, type Settings } from '../shared/settings';
+import { loadSettings, saveSettings, type Settings, type VideoCheck } from '../shared/settings';
 
 const form = document.getElementById('form') as HTMLFormElement;
 const field = <T extends HTMLElement>(name: string) => form.elements.namedItem(name) as unknown as T;
@@ -20,6 +20,7 @@ function render(settings: Settings): void {
   for (const key of ['checkMetadata', 'checkWatermark', 'checkPlatform', 'includeBackgrounds', 'showPossible', 'showScore', 'showChecked'] as const) {
     field<HTMLInputElement>(key).checked = settings[key];
   }
+  field<HTMLSelectElement>('videoCheck').value = settings.videoCheck;
   field<HTMLTextAreaElement>('disabledHosts').value = settings.disabledHosts.join('\n');
 }
 
@@ -30,6 +31,7 @@ async function save(): Promise<void> {
     checkMetadata: field<HTMLInputElement>('checkMetadata').checked,
     checkWatermark: field<HTMLInputElement>('checkWatermark').checked,
     checkPlatform: field<HTMLInputElement>('checkPlatform').checked,
+    videoCheck: field<HTMLSelectElement>('videoCheck').value as VideoCheck,
     includeBackgrounds: field<HTMLInputElement>('includeBackgrounds').checked,
     showPossible: field<HTMLInputElement>('showPossible').checked,
     showScore: field<HTMLInputElement>('showScore').checked,

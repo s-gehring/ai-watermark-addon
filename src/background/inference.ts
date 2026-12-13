@@ -1,5 +1,5 @@
 import type { Verdict, WatermarkScheme } from '../shared/messages';
-import type { Checks, EncodedImage, FrameRequest, WorkerCommand, WorkerRequest, WorkerResponse } from './worker';
+import type { Checks, EncodedImage, FrameRequest, TimedScore, WorkerCommand, WorkerRequest, WorkerResponse } from './worker';
 
 export const STALL_TIMEOUT_MS = 60_000;
 export const KEEP_AWAKE_MS = 10_000;
@@ -14,7 +14,7 @@ export interface HeldImage {
 }
 
 type ImageAnswer = Verdict | 'held' | Lost;
-type Answer = ImageAnswer | { scheme: WatermarkScheme | null };
+type Answer = ImageAnswer | { scheme: WatermarkScheme | null } | TimedScore;
 type Backend = WorkerResponse['backend'];
 
 const FAILED: Verdict = { ok: false, error: 'model' };
@@ -83,7 +83,7 @@ function ensureWorker(): Worker {
   const created = new Worker(browser.runtime.getURL(stalled ? 'worker.js?backend=wasm' : 'worker.js'), { type: 'module' });
   created.onmessage = ({ data }: MessageEvent<WorkerResponse>) => {
     backend = data.backend;
-    settle(data.id, 'held' in data ? 'held' : 'scheme' in data ? { scheme: data.scheme } : data.verdict);
+    settle(data.id, 'held' in data ? 'held' : 'verdict' in data ? data.verdict : data);
     if (scoring.delete(data.id) || !scoring.size) watchForStall();
   };
   created.onerror = (event) => discardWorker(`failed: ${event.message}`);
@@ -94,7 +94,7 @@ function ensureWorker(): Worker {
 function ask<T extends Answer = ImageAnswer>(message: WorkerRequest | FrameRequest | WorkerCommand, transfer: Transferable[] = []): Promise<T> {
   return new Promise((resolve) => {
     pending.set(message.id, { resolve: resolve as (answer: Answer) => void, reported: backend });
-    const scores = 'command' in message;
+    const scores = 'command' in message || ('task' in message && message.task === 'score');
     if (scores) scoring.add(message.id);
     if (scores || pending.size === 1) watchForStall();
     ensureWorker().postMessage(message, transfer);
@@ -103,8 +103,14 @@ function ask<T extends Answer = ImageAnswer>(message: WorkerRequest | FrameReque
 
 export async function markInFrame(frame: EncodedImage): Promise<WatermarkScheme | null> {
   await stalledBefore;
-  const answer = await ask<Answer>({ id: nextId++, frame }, [frame.bytes]);
+  const answer = await ask<Answer>({ id: nextId++, frame, task: 'mark' }, [frame.bytes]);
   return typeof answer === 'object' && 'scheme' in answer && !('ok' in answer) ? answer.scheme : null;
+}
+
+export async function scoreFrame(frame: EncodedImage): Promise<TimedScore> {
+  await stalledBefore;
+  const answer = await ask<Answer>({ id: nextId++, frame, task: 'score' }, [frame.bytes]);
+  return typeof answer === 'object' && 'ms' in answer ? answer : { score: null, ms: 0 };
 }
 
 export async function prepare(image: EncodedImage, original: EncodedImage | null, checks: Checks): Promise<Verdict | HeldImage | Lost> {

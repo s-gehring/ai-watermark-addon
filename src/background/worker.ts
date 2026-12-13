@@ -1,7 +1,8 @@
 import modelConfig from '../../model.json';
 import synthIdConfig from '../../synthid.json';
+import { SUBSAMPLED_JPEG_QUALITY } from '../shared/jpeg';
 import type { SynthIdProvider, Verdict, WatermarkScheme } from '../shared/messages';
-import { activeBackend, decodeImage, reencodeAsJpeg, scoreImage, type Backend } from './classifier';
+import { activeBackend, decodeImage, reencodeAsJpeg, scoreImage, warmUp, type Backend } from './classifier';
 import { detectBytedanceWatermark } from './bytedance-watermark';
 import { detectInvisibleWatermark } from './invisible-watermark';
 import { isLossyWebp } from './format';
@@ -36,6 +37,12 @@ export interface WorkerRequest extends Checks, EncodedImage {
 export interface FrameRequest {
   id: number;
   frame: EncodedImage;
+  task: 'mark' | 'score';
+}
+
+export interface TimedScore {
+  score: number | null;
+  ms: number;
 }
 
 export interface WorkerCommand {
@@ -43,14 +50,12 @@ export interface WorkerCommand {
   command: 'score' | 'drop';
 }
 
-export type WorkerResponse = { id: number; backend: Backend } & ({ verdict: Verdict } | { held: true } | { scheme: WatermarkScheme | null });
+export type WorkerResponse = { id: number; backend: Backend } & ({ verdict: Verdict } | { held: true } | { scheme: WatermarkScheme | null } | TimedScore);
 
 const scope = self as unknown as {
   postMessage(message: WorkerResponse): void;
   onmessage: ((event: MessageEvent<WorkerRequest | FrameRequest | WorkerCommand>) => void) | null;
 };
-// Firefox drops chroma subsampling from quality 0.9 on; scores only improve with 4:2:0.
-const WEBP_AS_JPEG_QUALITY = 0.89;
 const held = new Map<number, WorkerRequest>();
 let detectors: Promise<SynthIdDetector[]> | null = null;
 
@@ -111,7 +116,7 @@ async function modelInput(displayed: EncodedImage, image: PixelImage, source: Pi
     const { longestEdge, resample, jpegQuality } = VARIANT_SCORING;
     return reencodeAsJpeg(fitWithin(source, longestEdge, resample), jpegQuality);
   }
-  return isLossyWebp(new Uint8Array(displayed.bytes)) ? reencodeAsJpeg(image, WEBP_AS_JPEG_QUALITY) : image;
+  return isLossyWebp(new Uint8Array(displayed.bytes)) ? reencodeAsJpeg(image, SUBSAMPLED_JPEG_QUALITY) : image;
 }
 
 async function score(displayed: EncodedImage, original: EncodedImage | null, checks: Checks): Promise<Verdict> {
@@ -176,7 +181,7 @@ async function scoreHeld(id: number): Promise<void> {
   scope.postMessage({ id, verdict, backend: activeBackend() });
 }
 
-async function checkFrame({ id, frame }: FrameRequest): Promise<void> {
+async function findMark({ id, frame }: FrameRequest): Promise<void> {
   const image = await decode(frame);
   let scheme: WatermarkScheme | null = null;
   try {
@@ -187,8 +192,23 @@ async function checkFrame({ id, frame }: FrameRequest): Promise<void> {
   scope.postMessage({ id, scheme, backend: activeBackend() });
 }
 
+async function scoreFrame({ id, frame }: FrameRequest): Promise<void> {
+  let score: number | null = null;
+  let ms = 0;
+  try {
+    await warmUp();
+    const started = performance.now();
+    const image = await decode(frame);
+    if (image && isScorable(image)) score = (await scoreImage(image)).score;
+    ms = performance.now() - started;
+  } catch (error) {
+    console.error('[ai-watermark] frame score failed', error);
+  }
+  scope.postMessage({ id, score, ms, backend: activeBackend() });
+}
+
 scope.onmessage = ({ data }) => {
-  if ('frame' in data) void checkFrame(data);
+  if ('frame' in data) void (data.task === 'mark' ? findMark(data) : scoreFrame(data));
   else if (!('command' in data)) accept(data);
   else if (data.command === 'score') void scoreHeld(data.id);
   else held.delete(data.id);

@@ -23,7 +23,7 @@ export class VideoFrames {
   constructor(
     private readonly check: FrameCheck,
     private readonly onFound: (video: HTMLVideoElement, key: string, scheme: WatermarkScheme) => void,
-    private readonly read: (video: HTMLVideoElement) => Promise<ArrayBuffer> = frameOf,
+    private readonly read: (video: HTMLVideoElement) => Promise<ArrayBuffer> = (video) => frameOf(video, SHORT_SIDE, JPEG_QUALITY),
   ) {}
 
   watch(video: HTMLVideoElement, key: string): void {
@@ -76,20 +76,20 @@ export class VideoFrames {
   }
 }
 
-function isPlaying(video: HTMLVideoElement): boolean {
+export function isPlaying(video: HTMLVideoElement): boolean {
   return !video.paused && !video.seeking && !video.mediaKeys && video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA;
 }
 
-async function frameOf(video: HTMLVideoElement): Promise<ArrayBuffer> {
+export async function frameOf(video: HTMLVideoElement, shortSide: number, quality: number): Promise<ArrayBuffer> {
   const { videoWidth, videoHeight } = video;
-  const scale = Math.min(1, SHORT_SIDE / Math.min(videoWidth, videoHeight));
+  const scale = Math.min(1, shortSide / Math.min(videoWidth, videoHeight));
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(videoWidth * scale);
   canvas.height = Math.round(videoHeight * scale);
   const context = canvas.getContext('2d')!;
   context.imageSmoothingQuality = 'high';
   context.drawImage(video, 0, 0, canvas.width, canvas.height);
-  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', JPEG_QUALITY));
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality));
   if (!blob) throw new Error('The frame could not be encoded.');
   return blob.arrayBuffer();
 }
