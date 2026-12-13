@@ -1,15 +1,19 @@
-import { CANCELLED, isFlagged, isPossible, type BackgroundRequest, type FrameStats, type Verdict } from '../shared/messages';
+import { CANCELLED, isFlagged, isPossible, type BackgroundRequest, type FrameStats, type MetadataReason, type Verdict, type WatermarkScheme } from '../shared/messages';
 import { possibleFrom, type Settings } from '../shared/settings';
 import { hasBackgroundImage, imageUrlOf, isLargeEnough, knownOriginals, largerVariantsOf } from './candidates';
 import { shadowRootOf } from './dom';
 import { BadgeLayer } from './overlay';
 import { labelFirst, PlatformLabels } from './platform-labels';
+import { VideoFrames } from './video-frames';
+import { hasAiLabel, showsAd, videoPlatformOf } from './video-labels';
 
 const WATCHED_ATTRIBUTES = ['src', 'srcset', 'style', 'class'];
 const OBSERVED: MutationObserverInit = { childList: true, subtree: true, attributes: true, attributeFilter: WATCHED_ATTRIBUTES };
 const DISCOVERY_CHUNK = 400;
 const LABEL_GRACE_MS = 800;
 const OUT_OF_VIEW_DELAY_MS = 100;
+const VIDEO_LABEL_DELAY_MS = 250;
+const LOAD_EVENTS = ['load', 'loadedmetadata'];
 
 export function mayContinue(deadline: IdleDeadline | undefined): boolean {
   return !deadline || deadline.didTimeout || deadline.timeRemaining() > 1;
@@ -33,6 +37,9 @@ export class Scanner {
   private readonly inView = new Set<Element>();
   private shadowRoots = new WeakSet<ShadowRoot>();
   private readonly platformLabels = PlatformLabels.forPage((image) => isLargeEnough(image.getBoundingClientRect(), this.settings.minSize));
+  private readonly videoPlatform = videoPlatformOf(location.hostname);
+  private videoTimer = 0;
+  private readonly frames = new VideoFrames(markInFrame, (video, key, scheme) => this.onVideoMark(video, key, scheme));
   private readonly layer: BadgeLayer;
   private readonly io: IntersectionObserver;
   private readonly mo: MutationObserver;
@@ -43,7 +50,10 @@ export class Scanner {
     private settings: Settings,
     private readonly onStats: (stats: FrameStats) => void,
   ) {
-    this.layer = new BadgeLayer(() => this.onStats(this.layer.stats));
+    this.layer = new BadgeLayer(
+      () => this.onStats(this.layer.stats),
+      () => [...this.inView].filter((element) => element instanceof HTMLVideoElement),
+    );
     this.io = new IntersectionObserver((entries) => this.onIntersect(entries), { rootMargin: '300px' });
     this.mo = new MutationObserver((records) => this.onMutations(records));
   }
@@ -53,7 +63,7 @@ export class Scanner {
     this.layer.setOptions({ showScore, showChecked, threshold, possibleFrom: possibleFrom(this.settings) });
     this.shadowRoots = new WeakSet();
     this.mo.observe(document.documentElement, OBSERVED);
-    document.addEventListener('load', this.onLoad, true);
+    for (const type of LOAD_EVENTS) document.addEventListener(type, this.onLoad, true);
     addEventListener('resize', this.onResize, { passive: true });
     this.discover(document.documentElement);
   }
@@ -61,10 +71,13 @@ export class Scanner {
   stop(): void {
     this.mo.disconnect();
     this.io.disconnect();
-    document.removeEventListener('load', this.onLoad, true);
+    for (const type of LOAD_EVENTS) document.removeEventListener(type, this.onLoad, true);
     removeEventListener('resize', this.onResize);
     clearTimeout(this.reportTimer);
     this.reportTimer = 0;
+    clearTimeout(this.videoTimer);
+    this.videoTimer = 0;
+    this.frames.stop();
     this.checkedUrl = new WeakMap();
     this.inView.clear();
     this.pendingRoots = [];
@@ -95,7 +108,8 @@ export class Scanner {
   }
 
   private readonly onLoad = (event: Event) => {
-    if (event.target instanceof HTMLImageElement && this.inView.has(event.target)) this.consider(event.target);
+    const { target } = event;
+    if ((target instanceof HTMLImageElement || target instanceof HTMLVideoElement) && this.inView.has(target)) this.consider(target);
   };
 
   private readonly onResize = () => {
@@ -147,7 +161,18 @@ export class Scanner {
         }
       }
     }
+    this.scheduleVideoLabels();
     this.layer.scheduleUpdate();
+  }
+
+  private scheduleVideoLabels(): void {
+    if (!this.videoPlatform || this.videoTimer) return;
+    this.videoTimer = window.setTimeout(() => {
+      this.videoTimer = 0;
+      for (const element of this.inView) {
+        if (element instanceof HTMLVideoElement) this.considerVideo(element);
+      }
+    }, VIDEO_LABEL_DELAY_MS);
   }
 
   private discover(root: Element, deep = true): void {
@@ -186,18 +211,54 @@ export class Scanner {
     if (this.shadowRoots.has(root)) return;
     this.shadowRoots.add(root);
     this.mo.observe(root, OBSERVED);
-    root.addEventListener('load', this.onLoad, true);
+    for (const type of LOAD_EVENTS) root.addEventListener(type, this.onLoad, true);
   }
 
   private observeIfCandidate(element: Element): void {
-    if (element instanceof HTMLImageElement) {
+    if (element instanceof HTMLImageElement || element instanceof HTMLVideoElement) {
       this.io.observe(element);
     } else if (this.settings.includeBackgrounds && hasBackgroundImage(element)) {
       this.io.observe(element);
     }
   }
 
+  private considerVideo(video: HTMLVideoElement): void {
+    const url = video.currentSrc;
+    if (!url || showsAd(this.videoPlatform, video) || !isLargeEnough(video.getBoundingClientRect(), this.settings.minSize)) {
+      this.forget(video);
+      return;
+    }
+    const labeled = this.settings.checkPlatform && this.videoPlatform && hasAiLabel(this.videoPlatform, video) ? this.videoPlatform : null;
+    const key = labeled ? `${labeled} ${url}` : url;
+    if (this.checkedUrl.get(video) === key) return;
+    this.layer.remove(video);
+    this.frames.unwatch(video);
+    this.checkedUrl.set(video, key);
+    if (labeled) {
+      this.layer.set(video, { kind: 'ai', verdict: { ok: true, score: 1, source: 'platform', platform: labeled } });
+      return;
+    }
+    if (this.settings.checkWatermark) this.frames.watch(video, key);
+    if (this.settings.checkMetadata && isDirectFile(url)) {
+      void videoLabel(url).then((reason) => {
+        if (!reason || this.checkedUrl.get(video) !== key) return;
+        this.frames.unwatch(video);
+        this.layer.set(video, { kind: 'ai', verdict: { ok: true, score: 1, source: 'metadata', reason } });
+      });
+    }
+  }
+
+  private onVideoMark(video: HTMLVideoElement, key: string, scheme: WatermarkScheme): void {
+    if (this.checkedUrl.get(video) !== key) return;
+    const metadata = !this.settings.checkMetadata ? 'off' : isDirectFile(key) ? 'clear' : 'skipped';
+    this.layer.set(video, { kind: 'ai', verdict: { ok: true, score: 1, source: 'watermark', scheme, metadata } });
+  }
+
   private consider(element: Element): void {
+    if (element instanceof HTMLVideoElement) {
+      this.considerVideo(element);
+      return;
+    }
     const url = imageUrlOf(element, this.settings.includeBackgrounds);
     if (!url || !isLargeEnough(element.getBoundingClientRect(), this.settings.minSize)) {
       this.forget(element);
@@ -228,6 +289,7 @@ export class Scanner {
   }
 
   private forget(element: Element): void {
+    if (element instanceof HTMLVideoElement) this.frames.unwatch(element);
     this.checkedUrl.delete(element);
     this.layer.remove(element);
     this.scheduleReport();
@@ -266,6 +328,28 @@ async function send(request: BackgroundRequest): Promise<Verdict> {
   } catch {
     return { ok: false, error: 'model' };
   }
+}
+
+async function videoLabel(url: string): Promise<MetadataReason | null> {
+  const request: BackgroundRequest = { type: 'video-label', url };
+  try {
+    return ((await browser.runtime.sendMessage(request)) as MetadataReason | null | undefined) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+async function markInFrame(bytes: ArrayBuffer): Promise<WatermarkScheme | null> {
+  const request: BackgroundRequest = { type: 'video-frame', bytes };
+  try {
+    return ((await browser.runtime.sendMessage(request)) as WatermarkScheme | null | undefined) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function isDirectFile(url: string): boolean {
+  return /^https?:/.test(url);
 }
 
 function notify(request: BackgroundRequest): void {

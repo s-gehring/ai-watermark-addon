@@ -1,17 +1,19 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PixelImage } from '../../src/background/preprocess';
-import type { WorkerCommand, WorkerRequest, WorkerResponse } from '../../src/background/worker';
+import type { FrameRequest, WorkerCommand, WorkerRequest, WorkerResponse } from '../../src/background/worker';
 
 const classifier = vi.hoisted(() => ({ activeBackend: () => 'wasm', decodeImage: vi.fn(), reencodeAsJpeg: vi.fn(), scoreImage: vi.fn() }));
 const synthid = vi.hoisted(() => ({ detectSynthId: vi.fn(), searchCroppedSynthId: vi.fn() }));
 const noMark = vi.hoisted(() => () => null);
 const invisible = vi.hoisted(() => ({ detectInvisibleWatermark: vi.fn() }));
+const marks = vi.hoisted(() => ({ detectVideoMark: vi.fn() }));
 const metadata = vi.hoisted(() => ({ detectAiMetadata: vi.fn() }));
 
 vi.mock('../../src/background/classifier', () => classifier);
 vi.mock('../../src/background/synthid', () => synthid);
 vi.mock('../../src/background/invisible-watermark', () => invisible);
 vi.mock('../../src/background/metadata', () => metadata);
+vi.mock('../../src/background/video-marks', () => marks);
 vi.mock('../../src/background/bytedance-watermark', () => ({ detectBytedanceWatermark: noMark }));
 vi.mock('../../src/background/visible-watermark', () => ({ detectVisibleWatermark: noMark }));
 
@@ -20,7 +22,7 @@ type Scored = Extract<WorkerResponse, { verdict: unknown }>;
 
 const scope = {
   postMessage: vi.fn(),
-  onmessage: null as ((event: { data: WorkerRequest | WorkerCommand }) => void) | null,
+  onmessage: null as ((event: { data: WorkerRequest | FrameRequest | WorkerCommand }) => void) | null,
   location: { href: 'https://worker.test/worker.js' },
 };
 let nextId = 0;
@@ -39,7 +41,7 @@ function run(...image: Parameters<typeof send>): Promise<Scored> {
   return new Promise((resolve) => {
     scope.postMessage.mockImplementation((response: WorkerResponse) => {
       if ('held' in response) scope.onmessage!({ data: { id: response.id, command: 'score' } });
-      else resolve(response);
+      else if ('verdict' in response) resolve(response);
     });
     send(...image);
   });
@@ -119,6 +121,22 @@ describe('worker', () => {
     await vi.waitFor(() => expect(answers()).toHaveLength(2));
     expect(answers()[1]).toMatchObject({ id: dropped, verdict: { ok: false, error: 'model' } });
     expect(classifier.decodeImage).not.toHaveBeenCalled();
+  });
+
+  it('answers a video frame with the mark it shows, and with none when the check throws', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    marks.detectVideoMark.mockReturnValueOnce('sora-visible').mockImplementationOnce(() => {
+      throw new Error('broken check');
+    });
+    const [marked, broken] = [nextId++, nextId++];
+    for (const id of [marked, broken]) scope.onmessage!({ data: { id, frame: encoded(400, 300) } });
+    await vi.waitFor(() => expect(answers()).toHaveLength(2));
+    expect(answers()).toEqual([
+      { id: marked, scheme: 'sora-visible', backend: 'wasm' },
+      { id: broken, scheme: null, backend: 'wasm' },
+    ]);
+    expect(logged).toHaveBeenCalledTimes(1);
+    logged.mockRestore();
   });
 
   it('answers with a model error when a check throws, and keeps answering afterwards', async () => {

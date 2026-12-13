@@ -1,3 +1,4 @@
+import { createHash, generateKeyPairSync } from 'node:crypto';
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -7,7 +8,8 @@ import { fileURLToPath } from 'node:url';
 import { download } from 'geckodriver';
 import sharp from 'sharp';
 import * as ort from 'onnxruntime-node';
-import { Builder, until } from 'selenium-webdriver';
+import { Builder, logging, until, type WebDriver } from 'selenium-webdriver';
+import chromium from 'selenium-webdriver/chrome.js';
 import firefox from 'selenium-webdriver/firefox.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import model from '../../model.json';
@@ -17,7 +19,8 @@ import { fft } from '../../src/background/synthid';
 
 const ADDON_ID = 'ai-watermark-addon@s-gehring.github.io';
 const ADDON_UUID = '6f0c3a52-9a51-4c1e-8f7e-2f6f5d1b7a10';
-const DIST = fileURLToPath(new URL('../../dist', import.meta.url));
+const BROWSER = process.env.E2E_BROWSER === 'chrome' ? 'chrome' : 'firefox';
+const DIST = fileURLToPath(new URL(`../../dist/${BROWSER}`, import.meta.url));
 const IDLE_TIMEOUT_PREF = 'extensions.background.idle.timeout';
 const HANGS_ON_WEBGPU = `if (!self.location.search.includes('backend=wasm')) {
   self.addEventListener('message', (event) => { if (event.data.command === 'score') event.stopImmediatePropagation(); });
@@ -117,6 +120,45 @@ function withXmp(jpeg: Buffer, xmp: string): Buffer {
   return Buffer.concat([jpeg.subarray(0, 2), header, payload, jpeg.subarray(2)]);
 }
 
+function mp4Box(type: string, ...payload: (Buffer | string)[]): Buffer {
+  const body = Buffer.concat(payload.map((part) => (typeof part === 'string' ? Buffer.from(part, 'latin1') : part)));
+  const header = Buffer.alloc(8);
+  header.writeUInt32BE(8 + body.length, 0);
+  header.write(type, 4, 'latin1');
+  return Buffer.concat([header, body]);
+}
+
+const MP4_START = mp4Box('ftyp', 'isom\x00\x00\x02\x00isomiso2avc1mp41');
+const MP4_MEDIA = mp4Box('mdat', Buffer.alloc(300_000));
+const PLAYABLE_MP4 = Buffer.from(
+  'AAAAHGZ0eXBpc29tAAACAGlzb21pc28ybXA0MQAAAAhmcmVlAAAAYW1kYXSCSYNCAAfwBfYAOCQcGJQAADBgAAB5O//92X//9UP///8J5z9Lo+4FIIYAQJKcAFKAAAMgAABZ/CyGAECSnABYwAADIAAAWfwshgBAkpwAV+AAAyAAAFn8LAAAAyNtb292AAAAbG12aGQAAAAAAAAAAAAAAAAAAAPoAAAH0AABAAABAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAACTXRyYWsAAABcdGtoZAAAAAMAAAAAAAAAAAAAAAEAAAAAAAAH0AAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAEAAAAAAgAAAAGAAAAAAACRlZHRzAAAAHGVsc3QAAAAAAAAAAQAAB9AAAAAAAAEAAAAAAcVtZGlhAAAAIG1kaGQAAAAAAAAAAAAAAAAAAEAAAACAAFXEAAAAAAAtaGRscgAAAAAAAAAAdmlkZQAAAAAAAAAAAAAAAFZpZGVvSGFuZGxlcgAAAAFwbWluZgAAABR2bWhkAAAAAQAAAAAAAAAAAAAAJGRpbmYAAAAcZHJlZgAAAAAAAAABAAAADHVybCAAAAABAAABMHN0YmwAAACoc3RzZAAAAAAAAAABAAAAmHZwMDkAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAgABgAEgAAABIAAAAAAAAAAEYTGF2YzYzLjI0LjEwMCBsaWJ2cHgtdnA5AAAAAAAAAAAY//8AAAAUdnBjQwEAAAAACoICAgIAAAAAAApmaWVsAQAAAAAQcGFzcAAAAAEAAAABAAAAFGJ0cnQAAAAAAAAD6AAAAAAAAAAYc3R0cwAAAAAAAAABAAAABAAAIAAAAAAUc3RzcwAAAAAAAAABAAAAAQAAABxzdHNjAAAAAAAAAAEAAAABAAAABAAAAAEAAAAkc3RzegAAAAAAAAAAAAAABAAAACkAAAAQAAAAEAAAABAAAAAUc3RjbwAAAAAAAAABAAAALAAAAGJ1ZHRhAAAAWm1ldGEAAAAAAAAAIWhkbHIAAAAAAAAAAG1kaXJhcHBsAAAAAAAAAAAAAAAALWlsc3QAAAAlqXRvbwAAAB1kYXRhAAAAAQAAAABMYXZmNjMuMTYuMTAw',
+  'base64',
+);
+const VIDEOS: Record<string, Buffer> = {
+  '/sora.mp4': readFileSync(new URL('../unit/fixtures/visible-watermark/sora.mp4', import.meta.url)),
+  '/playing.mp4': Buffer.concat([PLAYABLE_MP4, mp4Box('uuid', XMP_AI)]),
+  '/manifest.mp4': Buffer.concat([MP4_START, mp4Box('uuid', XMP_AI), MP4_MEDIA, mp4Box('moov')]),
+  '/aigc.mp4': Buffer.concat([MP4_START, MP4_MEDIA, mp4Box('moov', mp4Box('udta', mp4Box('meta', 'AIGC{"Label":"1"}')))]),
+  '/unlabeled.mp4': Buffer.concat([MP4_START, MP4_MEDIA, mp4Box('moov', mp4Box('udta', 'Lavf62.12.102'))]),
+};
+
+const VIDEO_PAGE = `<!doctype html>
+<html><head><meta charset="utf-8"><style>video { display: block; width: 320px; height: 240px; margin: 8px; } #tiny { width: 100px; height: 100px; }</style></head><body>
+  <video id="unlabeled" src="/unlabeled.mp4"></video>
+  <video id="tiny" src="/manifest.mp4?tiny"></video>
+  <video id="manifest" src="/manifest.mp4"></video>
+  <video id="source"><source src="/manifest.mp4?source" type="video/mp4"></video>
+  <video id="aigc" src="/aigc.mp4" preload="none"></video>
+  <div><video id="transparent" src="/aigc.mp4?transparent" style="opacity: 0"></video></div>
+</body></html>`;
+
+const LOGO_PAGE = `<!doctype html>
+<html><body style="margin:0"><video id="sora" src="/sora.mp4" autoplay muted loop></video></body></html>`;
+const PLAYER_PAGE = `<!doctype html>
+<html><head><meta charset="utf-8"><style>body { margin: 0; } #player { position: relative; margin: 40px; width: 480px; height: 360px; } #player > * { position: absolute; width: 480px; height: 360px; }</style></head><body>
+  <div id="player"><img src="/ai.jpg?still"><video src="/playing.mp4" autoplay muted loop></video></div>
+</body></html>`;
+
 const PAGE = `<!doctype html>
 <html><head><meta charset="utf-8"><style>
   body { margin: 0; padding-bottom: 1400px; font: 14px sans-serif; }
@@ -152,6 +194,7 @@ const PAGE = `<!doctype html>
 
 const SHADOW_PAGE = `<!doctype html>
 <html><head><meta charset="utf-8"><style>.host { display: block; width: 320px; height: 240px; }</style></head><body>
+  <svg width="24" height="24"><circle cx="12" cy="12" r="10"></circle></svg>
   <div id="open" class="host"></div>
   <div id="closed" class="host"></div>
   <div id="nested" class="host"></div>
@@ -256,7 +299,51 @@ const variantsPage = (foreignOrigin: string) => `<!doctype html>
 
 let server: Server;
 let origin: string;
-let driver: firefox.Driver;
+let driver: WebDriver;
+let extensionOrigin = `moz-extension://${ADDON_UUID}`;
+const chromeCopies: string[] = [];
+
+function chromeExtension(source: string): { dir: string; origin: string } {
+  const dir = mkdtempSync(join(tmpdir(), 'ai-watermark-chrome-'));
+  chromeCopies.push(dir);
+  cpSync(source, dir, { recursive: true });
+  const key = generateKeyPairSync('rsa', { modulusLength: 2048 }).publicKey.export({ type: 'spki', format: 'der' });
+  const id = [...createHash('sha256').update(key).digest('hex').slice(0, 32)].map((digit) => String.fromCharCode(97 + parseInt(digit, 16))).join('');
+  const manifest = JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8'));
+  writeFileSync(join(dir, 'manifest.json'), JSON.stringify({ ...manifest, key: key.toString('base64') }));
+  return { dir, origin: `chrome-extension://${id}` };
+}
+
+async function startChrome(source: string): Promise<WebDriver> {
+  const { dir, origin: base } = chromeExtension(source);
+  extensionOrigin = base;
+  process.env.SE_FORCE_BROWSER_DOWNLOAD = 'true';
+  const prefs = new logging.Preferences();
+  prefs.setLevel(logging.Type.BROWSER, logging.Level.ALL);
+  const options = new chromium.Options();
+  options.addArguments('--headless=new', '--window-size=1200,1400', `--load-extension=${dir}`);
+  if (process.platform === 'linux') options.addArguments('--no-sandbox');
+  options.setBrowserVersion('stable');
+  options.setLoggingPrefs(prefs);
+  return new Builder().forBrowser('chrome').setChromeOptions(options).build();
+}
+
+async function startFirefox(): Promise<WebDriver> {
+  const options = new firefox.Options()
+    .addArguments('-headless')
+    .windowSize({ width: 1200, height: 1400 })
+    .setPreference('extensions.webextensions.uuids', JSON.stringify({ [ADDON_ID]: ADDON_UUID }));
+  const started = (await new Builder()
+    .forBrowser('firefox')
+    .setFirefoxOptions(options)
+    .setFirefoxService(new firefox.ServiceBuilder(await download()).addArguments('--allow-system-access'))
+    .build()) as firefox.Driver;
+  await started.installAddon(DIST, true);
+  return started;
+}
+
+const firefoxDriver = () => driver as firefox.Driver;
+const setContext = (context: firefox.Context) => firefoxDriver().setContext(context);
 
 beforeAll(async () => {
   const plain = await photoLikeJpeg();
@@ -281,7 +368,17 @@ beforeAll(async () => {
           'content-security-policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' blob:; connect-src 'self'",
         })
         .end(STRICT_PAGE);
-    else if (path === '/shadow') res.writeHead(200, { 'content-type': 'text/html' }).end(SHADOW_PAGE);
+    else if (path === '/logo') res.writeHead(200, { 'content-type': 'text/html' }).end(LOGO_PAGE);
+    else if (path === '/player') res.writeHead(200, { 'content-type': 'text/html' }).end(PLAYER_PAGE);
+    else if (path === '/videos') res.writeHead(200, { 'content-type': 'text/html' }).end(VIDEO_PAGE);
+    else if (VIDEOS[path]) {
+      const file = VIDEOS[path];
+      const [, first, last] = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range ?? '') ?? [];
+      const start = Number(first ?? 0);
+      const end = Math.min(last ? Number(last) : Infinity, file.length - 1);
+      if (first === undefined || path === '/manifest.mp4') res.writeHead(200, { 'content-type': 'video/mp4' }).end(file);
+      else res.writeHead(206, { 'content-type': 'video/mp4', 'content-range': `bytes ${start}-${end}/${file.length}` }).end(file.subarray(start, end + 1));
+    } else if (path === '/shadow') res.writeHead(200, { 'content-type': 'text/html' }).end(SHADOW_PAGE);
     else if (path === '/removed-frame') res.writeHead(200, { 'content-type': 'text/html' }).end(REMOVED_FRAME_PAGE);
     else if (path === '/frame') res.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><body><div></div></body>');
     else if (path === '/busy') res.writeHead(200, { 'content-type': 'text/html' }).end(BUSY_PAGE);
@@ -309,21 +406,13 @@ beforeAll(async () => {
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 
-  const options = new firefox.Options()
-    .addArguments('-headless')
-    .windowSize({ width: 1200, height: 1400 })
-    .setPreference('extensions.webextensions.uuids', JSON.stringify({ [ADDON_ID]: ADDON_UUID }));
-  driver = (await new Builder()
-    .forBrowser('firefox')
-    .setFirefoxOptions(options)
-    .setFirefoxService(new firefox.ServiceBuilder(await download()).addArguments('--allow-system-access'))
-    .build()) as firefox.Driver;
-  await driver.installAddon(DIST, true);
-}, 120_000);
+  driver = BROWSER === 'chrome' ? await startChrome(DIST) : await startFirefox();
+}, 180_000);
 
 afterAll(async () => {
   await driver?.quit();
   server?.close();
+  for (const dir of chromeCopies) rmSync(dir, { recursive: true, force: true });
 });
 
 interface BadgeInfo {
@@ -343,7 +432,12 @@ interface TabStats {
 }
 
 async function openExtensionPage(path: string): Promise<void> {
-  await driver.setContext(firefox.Context.CHROME);
+  if (BROWSER === 'chrome') {
+    await driver.switchTo().newWindow('tab');
+    await driver.get(`${extensionOrigin}/${path}`);
+    return;
+  }
+  await setContext(firefox.Context.CHROME);
   await driver.executeScript(
     (url: string) => {
       const g = globalThis as unknown as {
@@ -355,15 +449,22 @@ async function openExtensionPage(path: string): Promise<void> {
       const { gBrowser } = g.Services.wm.getMostRecentWindow('navigator:browser');
       gBrowser.selectedTab = gBrowser.addTab(url, { triggeringPrincipal: g.Services.scriptSecurityManager.getSystemPrincipal() });
     },
-    `moz-extension://${ADDON_UUID}/${path}`,
+    `${extensionOrigin}/${path}`,
   );
-  await driver.setContext(firefox.Context.CONTENT);
+  await setContext(firefox.Context.CONTENT);
   await driver.wait(async () => (await driver.getAllWindowHandles()).length > 1, 10_000);
   await driver.switchTo().window((await driver.getAllWindowHandles()).at(-1)!);
 }
 
 async function contentScriptErrors(): Promise<string[]> {
-  await driver.setContext(firefox.Context.CHROME);
+  if (BROWSER === 'chrome') {
+    const entries = await driver.manage().logs().get(logging.Type.BROWSER);
+    return entries
+      .filter((entry) => entry.level.value >= logging.Level.WARNING.value)
+      .map((entry) => entry.message)
+      .filter((message) => message.includes(`${extensionOrigin}/content.js`));
+  }
+  await setContext(firefox.Context.CHROME);
   try {
     return await driver.executeScript<string[]>((script: string) => {
       const g = globalThis as unknown as {
@@ -383,9 +484,9 @@ async function contentScriptErrors(): Promise<string[]> {
         });
       }
       return store.contentScriptErrors.splice(0);
-    }, `moz-extension://${ADDON_UUID}/content.js`);
+    }, `${extensionOrigin}/content.js`);
   } finally {
-    await driver.setContext(firefox.Context.CONTENT);
+    await setContext(firefox.Context.CONTENT);
   }
 }
 
@@ -407,7 +508,7 @@ async function visibleBadges(): Promise<BadgeInfo[]> {
 }
 
 async function setIdleTimeout(ms: number | null): Promise<void> {
-  await driver.setContext(firefox.Context.CHROME);
+  await setContext(firefox.Context.CHROME);
   try {
     await driver.executeScript(
       (pref: string, value: number | null) => {
@@ -419,19 +520,19 @@ async function setIdleTimeout(ms: number | null): Promise<void> {
       ms,
     );
   } finally {
-    await driver.setContext(firefox.Context.CONTENT);
+    await setContext(firefox.Context.CONTENT);
   }
 }
 
 async function backgroundState(): Promise<string> {
-  await driver.setContext(firefox.Context.CHROME);
+  await setContext(firefox.Context.CHROME);
   try {
     return await driver.executeScript<string>((id: string) => {
       const g = globalThis as unknown as { WebExtensionPolicy: { getByID(id: string): { extension: { backgroundState: string } } } };
       return g.WebExtensionPolicy.getByID(id).extension.backgroundState;
     }, ADDON_ID);
   } finally {
-    await driver.setContext(firefox.Context.CONTENT);
+    await setContext(firefox.Context.CONTENT);
   }
 }
 
@@ -475,6 +576,36 @@ async function badgeCenter(owner: string): Promise<{ x: number; y: number }> {
       .find((b) => b.left >= r.left && b.right <= r.right && b.top >= r.top && b.bottom <= r.bottom)!;
     return { x: Math.round((badge.left + badge.right) / 2), y: Math.round((badge.top + badge.bottom) / 2) };
   }, owner);
+}
+
+interface VideoBadge {
+  look: 'full' | 'quiet';
+  centered: boolean;
+  top: number;
+  height: number;
+}
+
+async function videoBadge(): Promise<VideoBadge | null> {
+  return driver.executeScript<VideoBadge | null>(() => {
+    const badge = document.querySelector('ai-watermark-layer')?.shadowRoot?.querySelector<HTMLElement>('.badge.video:not([hidden])');
+    if (!badge) return null;
+    const player = document.getElementById('player')!.getBoundingClientRect();
+    const box = badge.getBoundingClientRect();
+    return {
+      look: badge.classList.contains('quiet') ? 'quiet' : 'full',
+      centered: Math.abs(box.left + box.right - player.left - player.right) <= 2,
+      top: Math.round(box.top - player.top),
+      height: Math.round(box.height),
+    };
+  });
+}
+
+async function waitForVideoBadge(look: VideoBadge['look']): Promise<void> {
+  const height = look === 'quiet' ? 4 : 20;
+  await driver.wait(async () => {
+    const badge = await videoBadge();
+    return badge?.look === look && badge.height === height;
+  }, 30_000);
 }
 
 async function openDetails(): Promise<DetailsInfo | null> {
@@ -790,6 +921,49 @@ describe('page that is left while its images wait', () => {
   }, 120_000);
 });
 
+describe('page with videos', () => {
+  it('marks large videos with an AI label in their metadata, even while the player draws over a transparent one, and leaves the others without a badge', async () => {
+    await driver.get(`${origin}/videos`);
+    const badges = await waitForBadges({ manifest: ['ai'], source: ['ai'], aigc: ['ai'], transparent: ['ai'] });
+    expect(badges.map(({ owner, kind }) => [owner, kind]).sort()).toEqual([
+      ['aigc', 'ai'],
+      ['manifest', 'ai'],
+      ['source', 'ai'],
+      ['transparent', 'ai'],
+    ]);
+    await driver.actions().move(await badgeCenter('aigc')).perform();
+    expect(await openDetails()).toEqual({ rows: ['hit', 'off', 'off'], models: [] });
+  }, 60_000);
+
+  it('marks a playing video whose frames show the Sora logo in changing places', async () => {
+    await driver.get(`${origin}/logo`);
+    await waitForBadges({ sora: ['ai'] });
+    await driver.actions().move(await badgeCenter('sora')).perform();
+    expect((await openDetails())?.rows).toEqual(['clear', 'hit', 'off']);
+  }, 60_000);
+
+  it('shrinks the badge of a playing video until the pointer moves over it or the video pauses', async () => {
+    await driver.get(`${origin}/player`);
+    await waitForVideoBadge('quiet');
+    expect(await videoBadge()).toEqual({ look: 'quiet', centered: true, top: 0, height: 4 });
+    await driver.actions().move({ x: 100, y: 300 }).perform();
+    await waitForVideoBadge('full');
+    expect(await videoBadge()).toEqual({ look: 'full', centered: true, top: 0, height: 20 });
+    await waitForVideoBadge('quiet');
+    await driver.executeScript(() => document.querySelector('video')!.pause());
+    await waitForVideoBadge('full');
+  }, 60_000);
+
+  it('shows the badge of a still image only while no video plays over it', async () => {
+    await driver.get(`${origin}/player`);
+    await waitForVideoBadge('quiet');
+    expect(await visibleBadges()).toHaveLength(1);
+    await driver.executeScript(() => document.querySelector('video')!.remove());
+    await driver.wait(async () => (await videoBadge()) === null && (await visibleBadges()).length === 1, 10_000);
+    expect((await visibleBadges())[0].kind).toBe('ai');
+  }, 60_000);
+});
+
 describe('page with a strict content security policy', () => {
   it('checks an image the page shows from a blob URL the content script may not fetch', async () => {
     await driver.get(`${origin}/strict`);
@@ -854,17 +1028,41 @@ describe('add-on whose model runs get no answer until the worker runs on WASM', 
     return { clean: await badgeCount('.badge.clean'), failed: await badgeCount('.badge.failed') };
   }
 
+  async function stopBackground(): Promise<void> {
+    if (BROWSER === 'firefox') {
+      await driver.wait(async () => (await backgroundState()) === 'stopped', 60_000);
+      return;
+    }
+    const pageHandle = await driver.getWindowHandle();
+    await openExtensionPage('options.html');
+    await driver.executeAsyncScript((done: () => void) => void chrome.offscreen.closeDocument().then(done));
+    await driver.close();
+    await driver.switchTo().window(pageHandle);
+  }
+
+  let main: [WebDriver, string];
+
   beforeAll(async () => {
     hanging = mkdtempSync(join(tmpdir(), 'ai-watermark-hanging-'));
     cpSync(DIST, hanging, { recursive: true });
     writeFileSync(join(hanging, 'worker.js'), HANGS_ON_WEBGPU + readFileSync(join(hanging, 'worker.js'), 'utf8'));
+    if (BROWSER === 'chrome') {
+      main = [driver, extensionOrigin];
+      driver = await startChrome(hanging);
+      return;
+    }
     await setIdleTimeout(15_000);
-    await driver.installAddon(hanging, true);
-  }, 60_000);
+    await firefoxDriver().installAddon(hanging, true);
+  }, 180_000);
 
   afterAll(async () => {
-    await setIdleTimeout(null);
-    await driver.installAddon(DIST, true);
+    if (BROWSER === 'chrome') {
+      await driver.quit();
+      [driver, extensionOrigin] = main;
+    } else {
+      await setIdleTimeout(null);
+      await firefoxDriver().installAddon(DIST, true);
+    }
     rmSync(hanging, { recursive: true, force: true });
   });
 
@@ -877,8 +1075,8 @@ describe('add-on whose model runs get no answer until the worker runs on WASM', 
     expect(await results()).toEqual({ clean: 3, failed: 0 });
   }, 150_000);
 
-  it('goes straight to WASM after the background page was suspended', async () => {
-    await driver.wait(async () => (await backgroundState()) === 'stopped', 60_000);
+  it('goes straight to WASM after the background page was stopped', async () => {
+    await stopBackground();
     await addImage('?hanging=4');
     await driver.wait(async () => Object.values(await results()).reduce((sum, count) => sum + count) === 4, 30_000);
     expect(await results()).toEqual({ clean: 4, failed: 0 });

@@ -1,8 +1,7 @@
-import { progressOf, sumStats, tabStatsKey, type FrameStats } from '../shared/messages';
+import { progressOf, sumStats, tabStatsKey, type BackgroundRequest, type FrameStats } from '../shared/messages';
 import { progressIcon } from './action-icon';
 
 const BADGE_COLOR = '#6d28d9';
-const DEFAULT_ICON = 'icons/icon.svg';
 
 type Frames = Record<string, FrameStats>;
 
@@ -39,11 +38,23 @@ export async function updateTabStats(tabId: number, frameId: number, stats: Fram
   shownIcon.set(tabId, key);
   await (icon
     ? browser.action.setIcon({ tabId, imageData: icon.imageData })
-    : browser.action.setIcon({ tabId, path: DEFAULT_ICON }));
+    : browser.action.setIcon({ tabId, path: browser.runtime.getManifest().action?.default_icon }));
 }
 
 export function forgetTab(tabId: number): void {
   frames.delete(tabId);
   shownIcon.delete(tabId);
   void browser.storage.session.remove(tabStatsKey(tabId));
+}
+
+export function trackTabStats(): void {
+  browser.runtime.onMessage.addListener((message: unknown, sender) => {
+    const request = message as BackgroundRequest;
+    if (request?.type !== 'page-stats' || sender.tab?.id === undefined) return undefined;
+    void updateTabStats(sender.tab.id, sender.frameId ?? 0, request.stats, request.initial).catch((error) =>
+      console.error('[ai-watermark] stats update failed', error),
+    );
+    return undefined;
+  });
+  browser.tabs.onRemoved.addListener(forgetTab);
 }

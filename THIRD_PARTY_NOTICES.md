@@ -93,6 +93,12 @@ The unit test fixture `test/unit/fixtures/visible-watermark/kling-2024.jpg` is i
 
 The unit test fixture `test/unit/fixtures/visible-watermark/grok-aurora.jpg` is image `21eb1bb54253987e` (shard `train-00010`) of the Rapidata dataset, downscaled to 512 × 384 px. `doubao.jpg`, `jimeng.jpg`, `qwen.jpg`, `kling-cjk.jpg`, `grok.jpg` and `grok-2024.jpg` are synthetic backgrounds overlaid with these templates.
 
+## Sora logo template
+
+[`src/background/sora-logo.json`](src/background/sora-logo.json) contains the contrast of the visible Sora logo (48 × 17 values), computed by [`tools/visible/sora_logo.py`](tools/visible/sora_logo.py) from two frames of `data/fixtures/visible/sora/provider-original.mp4` in [remove-ai-watermarks](https://github.com/wiltodelta/remove-ai-watermarks) by wiltodelta (commit `5677c22`), [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0).
+
+The unit test fixtures `sora.jpg` and `sora.mp4` in `test/unit/fixtures/visible-watermark/` are synthetic backgrounds overlaid with this template.
+
 ## Trademarks
 
-SynthID, Gemini and Imagen are trademarks of Google LLC. OpenAI, ChatGPT and GPT-Image are trademarks of OpenAI. Amazon, Amazon Bedrock, Amazon Nova and Amazon Titan are trademarks of Amazon.com, Inc. or its affiliates. Kling is a trademark of Kuaishou Technology. Doubao and Jimeng are trademarks of ByteDance, Qwen of Alibaba and Grok of xAI. Stability AI is a trademark of Stability AI Ltd. C2PA is a trademark of the Coalition for Content Provenance and Authenticity. They are used here only to describe what the add-on detects. This project is not affiliated with or endorsed by any of them.
+SynthID, Gemini and Imagen are trademarks of Google LLC. OpenAI, ChatGPT, GPT-Image and Sora are trademarks of OpenAI. Amazon, Amazon Bedrock, Amazon Nova and Amazon Titan are trademarks of Amazon.com, Inc. or its affiliates. Kling is a trademark of Kuaishou Technology. Doubao and Jimeng are trademarks of ByteDance, Qwen of Alibaba and Grok of xAI. Stability AI is a trademark of Stability AI Ltd. C2PA is a trademark of the Coalition for Content Provenance and Authenticity. They are used here only to describe what the add-on detects. This project is not affiliated with or endorsed by any of them.

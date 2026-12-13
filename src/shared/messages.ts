@@ -11,7 +11,12 @@ export type MetadataReason =
   | 'ideogram'
   | 'aigc-label'
   | 'civitai'
-  | 'reve';
+  | 'reve'
+  | 'claude'
+  | 'microsoft'
+  | 'recraft'
+  | 'samsung'
+  | 'dreamina';
 
 export type SynthIdProvider = 'google' | 'openai';
 
@@ -29,11 +34,16 @@ export type WatermarkScheme =
   | 'qwen-visible'
   | 'bing-visible'
   | 'meta-visible'
-  | 'dalle-visible';
+  | 'dalle-visible'
+  | 'sora-visible';
 
-export type Platform = 'pixiv' | 'deviantart' | 'commons';
+export type ImagePlatform = 'pixiv' | 'deviantart' | 'commons';
 
-export type CheckStatus = 'clear' | 'off';
+export type VideoPlatform = 'youtube' | 'tiktok';
+
+export type Platform = ImagePlatform | VideoPlatform;
+
+export type CheckStatus = 'clear' | 'off' | 'skipped';
 
 export type VerdictError = 'fetch' | 'decode' | 'model' | 'unsupported' | 'cancelled';
 
@@ -57,6 +67,8 @@ export type BackgroundRequest =
   | { type: 'classify'; id: number; url: string; page: string; bytes?: ArrayBuffer; original?: string[] }
   | { type: 'out-of-view'; ids: number[] }
   | { type: 'drop-requests' }
+  | { type: 'video-label'; url: string }
+  | { type: 'video-frame'; bytes: ArrayBuffer }
   | { type: 'platform-labels'; platform: 'pixiv' | 'commons'; keys: string[]; page: string }
   | { type: 'page-stats'; stats: FrameStats; initial: boolean };
 

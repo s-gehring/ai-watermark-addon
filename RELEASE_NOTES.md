@@ -1,8 +1,3 @@
-- Finds more AI images among thumbnails: when a page shows only a small preview, the classifier scores the larger version of the image.
-- Reads the AI labels of pixiv, DeviantArt and Wikimedia Commons and shows them as "AI · pixiv", "AI · DeviantArt" or "AI · Commons". This can be switched off in the settings.
-- Checks the uploaded file behind previews on Civitai and X and the 1024 px version on Flickr.
-- Finds Google's SynthID in more Gemini images that were recompressed or scaled down.
-- Runs the classifier on WebGPU on Apple Silicon Macs with Firefox 153 or newer, where a model run takes about a third of the time.
-- Shows results sooner after a page change and while scrolling: images in view on the tab in front are checked first, and a page that was left no longer holds up the others.
-- New option, off by default: a weaker "AI?" badge for images that score just below the threshold.
-- Fixes images that stayed without a result, a grey "?" on placeholders that a page swaps later and slow scanning on busy pages.
+- Available for Chrome 140 and newer in the Chrome Web Store.
+- Reads more AI labels in image metadata: the Galaxy AI marker of Samsung phones, the AI fields of IPTC 2025.1, the AI credit lines of Google and Apple and the C2PA manifest of Dreamina.
+- Describes every finding in the same short way, without repeating the check that found it. Every watermark hit now reads "AI · Watermark", and a SynthID declared in C2PA reads "AI · Metadata".

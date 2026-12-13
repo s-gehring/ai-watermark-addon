@@ -1,0 +1,16 @@
+AI Watermark prüft Bilder auf Webseiten auf Anzeichen von AI-Generierung und markiert Treffer mit einem kleinen Badge. Beim Darüberfahren mit der Maus zeigt das Badge, was gefunden wurde.
+
+**Was geprüft wird**
+Jedes Bild, dessen kürzere Seite mindestens 200 px misst, durchläuft bis zu drei Prüfungen:
+
+- **Metadaten:** AI-Kennzeichnungen in C2PA-Herkunftsnachweisen, IPTC/XMP und die Generierungsparameter, die verbreitete Bildwerkzeuge in ihre Dateien schreiben.
+- **Wasserzeichen:** Unsichtbare Wasserzeichen in den Pixeln und sichtbare Logos, die verbreitete AI-Bildgeneratoren in ihre Bilder einfügen.
+- **Modell:** Ein Bildklassifikator, der schätzt, wie wahrscheinlich ein Bild AI-generiert ist.
+
+**Wie zuverlässig ist das?**
+Das Modell markiert etwa 1 % echter Fotos und erkennt ungefähr die Hälfte aller AI-Bilder, so wie sie im Web vorkommen. Wasserzeichen werden in unbearbeiteten Bildern zuverlässig gefunden, Zuschneiden und starke Kompression entfernen sie aber oft. Viele Plattformen entfernen Metadaten beim Hochladen. Genaue Zahlen (auf Englisch): https://github.com/s-gehring/ai-watermark-addon/blob/main/docs/accuracy.md
+
+**Lizenz**
+Der Code steht unter der MIT-Lizenz. Die mitgelieferten Modellgewichte stehen unter CC BY-NC 4.0, weil sie mit OpenFake trainiert wurden. Das Add-on darf deshalb nur nicht-kommerziell genutzt und weitergegeben werden.
+
+Quellcode, Issues und Dokumentation: https://github.com/s-gehring/ai-watermark-addon

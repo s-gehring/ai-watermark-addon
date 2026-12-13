@@ -2,11 +2,12 @@
 
 [![CI](https://github.com/s-gehring/ai-watermark-addon/actions/workflows/ci.yml/badge.svg)](https://github.com/s-gehring/ai-watermark-addon/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Firefox 140+](https://img.shields.io/badge/Firefox-140%2B-orange.svg)](https://www.mozilla.org/firefox/)
+[![Firefox 140+](https://img.shields.io/badge/Firefox-140%2B-orange.svg)](https://addons.mozilla.org/firefox/addon/ai-watermark/)
+[![Chrome 140+](https://img.shields.io/badge/Chrome-140%2B-blue.svg)](https://chromewebstore.google.com/detail/ai-watermark/jfgopckdajhdbhhgmhkehonbgbhnjmog)
 
-A Firefox add-on that checks images on web pages for signs of AI generation and marks hits with a small badge. Everything runs locally in the browser: no image leaves your computer, and there is no API and no server.
+An add-on for Firefox and Chrome that checks images on web pages for signs of AI generation and marks hits with a small badge. Everything runs locally in the browser: no image leaves your computer, and there is no API and no server.
 
-![Three images on a web page: a Gemini image marked "AI · SynthID" with the details panel open, a FLUX.2 image marked "AI 99 %" and a real photo with a green check mark](docs/images/screenshot.jpg)
+![Three images on a web page: a Gemini image marked "AI · Watermark" with the details panel open, a FLUX.2 image marked "AI 99 %" and a real photo with a green check mark](docs/images/screenshot.jpg)
 
 <sub>Seal (Gemini 3.1 Flash Image) and swan (FLUX.2) from [bigdatamark/synthid-research](https://huggingface.co/datasets/bigdatamark/synthid-research), metadata removed. River photo from [DOCCI](https://huggingface.co/datasets/google/docci) by Google, CC BY 4.0.</sub>
 
@@ -16,9 +17,11 @@ Every image whose shorter side is at least 200 px goes through up to three check
 
 | Check | Looks for | Badge |
 |---|---|---|
-| **Metadata** | AI labels in C2PA manifests and IPTC/XMP, generation parameters from Stable Diffusion, ComfyUI, NovelAI, InvokeAI and the Stability AI API, the Grok, Ideogram, Reve and Civitai EXIF tags, the Chinese AIGC label (GB 45438-2025) | AI · Metadata |
-| **SynthID watermark** | the invisible watermark that Google (Gemini, Imagen) and, since May 2026, OpenAI (ChatGPT, API) embed in generated images, measured in the pixels; also the watermark of Amazon Nova Canvas, the Stable Diffusion, SDXL and FLUX `invisible-watermark` in unmodified PNGs, the tiled pattern of ByteDance (Doubao, Jimeng) at the original size and the visible marks of Gemini, Kling, Grok, Doubao, Jimeng, Qwen, Meta AI, Bing Image Creator and DALL·E 2 | AI · SynthID, AI · Watermark |
+| **Metadata** | AI labels in C2PA manifests and IPTC/XMP (also the AI fields of IPTC 2025.1), the Galaxy AI marker of Samsung phones, generation parameters from Stable Diffusion, ComfyUI, NovelAI, InvokeAI and the Stability AI API, the Grok, Ideogram, Reve and Civitai EXIF tags, the signed Recraft WebP chunk, the C2PA manifests of Claude files, Microsoft's Bing Image Creator and Dreamina, the Chinese AIGC label (GB 45438-2025) | AI · Metadata |
+| **SynthID watermark** | the invisible watermark that Google (Gemini, Imagen) and, since May 2026, OpenAI (ChatGPT, API) embed in generated images, measured in the pixels; also the watermark of Amazon Nova Canvas, the Stable Diffusion, SDXL and FLUX `invisible-watermark` in unmodified PNGs, the tiled pattern of ByteDance (Doubao, Jimeng) at the original size and the visible marks of Gemini, Kling, Grok, Doubao, Jimeng, Qwen, Meta AI, Bing Image Creator and DALL·E 2 | AI · Watermark |
 | **Model** | a ViT classifier ([Detectra fine-tuned on OpenFake](https://huggingface.co/s-gehring/detectra-openfake)) run with ONNX Runtime Web | AI 97 %; as an option, AI? 87 % for scores from 80 % up to the threshold |
+
+**Videos** get a badge if something says that they are AI-generated: the metadata of embedded MP4 and MOV files (badge "AI · Metadata"), the AI labels on www.youtube.com and www.tiktok.com (badge "AI · YouTube" or "AI · TikTok") or a visible mark such as the Sora logo in the picture (badge "AI · Watermark"). Invisible watermarks and the model are not checked, so a video without a badge can still be AI-generated.
 
 There is no public SynthID detector. The add-on reconstructs a fixed part of the watermark from public sample images and compares image spectra against it. [docs/how-it-works.md](docs/how-it-works.md) explains all three checks.
 
@@ -32,23 +35,25 @@ There is no public SynthID detector. The add-on reconstructs a fixed part of the
 - **Visible Bing, Meta AI and DALL·E 2 marks:** find 33 of 41 Bing Image Creator images from a Reddit dataset (80 %), also after downscaling and recompression, 3 of 4 Meta AI images and both DALL·E 2 images with the color bar, and none of about 12,500 images without them. The Meta AI and DALL·E 2 test sets are tiny, and marks on bright or busy backgrounds and cropped images are missed.
 - **ByteDance tile pattern:** finds all 8 Doubao and Jimeng images with the pattern at the original size, also after JPEG 80, and none of about 9,100 images without it. Scaled or cropped copies are missed.
 - **Metadata:** reliable when present, but many platforms strip metadata on upload.
+- **Videos:** the metadata check finds 45 of 59 original exports of AI video generators and flags none of 181 other videos. Uploads to video platforms lose their metadata, so there only the platform's label and visible marks count, and many AI videos have neither. The Sora logo is found in 17 of 24 YouTube videos from searches for Sora videos and in none of 44 others.
 
 The badge is a hint, not proof. Full numbers and limitations are in [docs/accuracy.md](docs/accuracy.md).
 
 ## Install
 
-Install the add-on from [addons.mozilla.org](https://addons.mozilla.org/firefox/addon/ai-watermark/), in Firefox for desktop or Android.
+Install the add-on from [addons.mozilla.org](https://addons.mozilla.org/firefox/addon/ai-watermark/) in Firefox 140 or later and Firefox for Android 142 or later, or from the [Chrome Web Store](https://chromewebstore.google.com/detail/ai-watermark/jfgopckdajhdbhhgmhkehonbgbhnjmog) in Chrome 140 or later. Both stores keep the add-on up to date.
 
 Every [GitHub release](https://github.com/s-gehring/ai-watermark-addon/releases/latest) also carries the signed `.xpi` file. Open it in Firefox and confirm the installation. If Firefox only downloads the file, open `about:addons`, click the gear icon and choose "Install Add-on From File…". Either way, the add-on updates itself through addons.mozilla.org.
 
-Requires Firefox 140 or later, or Firefox for Android 142 or later.
+For Chrome, every GitHub release also carries `ai-watermark-<version>-chrome.zip`. Unzip it, open `chrome://extensions`, switch on "Developer mode" and choose "Load unpacked" with the unzipped folder. This copy does not update itself.
 
 ## Privacy and permissions
 
-- All checks run locally in a Web Worker. The add-on sends no data to any third party and has no telemetry.
-- To read the original bytes of images from other domains, the add-on fetches each image a second time from the same URL, usually served from the browser cache. If the page offers a larger version of an image from the same site, it also loads that file for the metadata and watermark checks and, for small images, the model.
-- On pixiv and on Wikimedia pages the add-on asks the site itself for the AI labels of the images shown, usually with one request per page view. On DeviantArt it reads them from the page. This can be switched off in the settings.
-- `<all_urls>` is needed to find and fetch images on any page, `storage` to keep your settings.
+- All checks run locally in a Web Worker, also those of video frames. The add-on sends no data to any third party and has no telemetry.
+- To read the original bytes of images from other domains, the add-on fetches each image a second time from the same URL. Firefox usually serves it from the browser cache; Chrome keeps the add-on's requests apart from the page's cache and downloads the image again. If the page offers a larger version of an image from the same site, it also loads that file for the metadata and watermark checks and, for small images, the model.
+- On pixiv and on Wikimedia pages the add-on asks the site itself for the AI labels of the images shown, usually with one request per page view. On DeviantArt, YouTube and TikTok it reads them from the page. This can be switched off in the settings.
+- For the metadata of an embedded video the add-on requests parts of the file from the same URL, usually 64 KB and at most 4 MB.
+- `<all_urls>` is needed to find and fetch images on any page, `storage` to keep your settings. In Chrome, `offscreen` lets the add-on run its checks in a hidden extension page, because Chrome's background service worker cannot start a Web Worker.
 
 ## Build from source
 
@@ -57,8 +62,9 @@ Requires Node 22.
 ```bash
 npm ci
 npm run fetch-model   # downloads the model weights (30 MB) from Hugging Face and verifies the checksum
-npm run build         # builds to dist/
+npm run build         # builds to dist/firefox and dist/chrome
 npm start             # starts Firefox with the add-on
+npm run start:chrome  # starts Chrome with the add-on
 ```
 
 Tests, linting, releases, model evaluation and training, and rebuilding the SynthID templates are described in [docs/development.md](docs/development.md).

@@ -6,7 +6,6 @@ const WORKER_LOST = vi.hoisted(() => Symbol('worker lost'));
 const settings = vi.hoisted(() => ({ changed: (_: { checkMetadata: boolean; checkWatermark: boolean }) => {} }));
 
 vi.mock('../../src/background/inference', () => ({ prepare, WORKER_LOST }));
-vi.mock('../../src/background/tab-stats', () => ({ forgetTab: vi.fn(), updateTabStats: vi.fn(async () => {}) }));
 vi.mock('../../src/background/platform-lookup', () => ({ PlatformLookup: class {} }));
 vi.mock('../../src/shared/settings', () => ({
   loadSettings: async () => ({ checkMetadata: true, checkWatermark: true }),
@@ -78,7 +77,7 @@ beforeEach(async () => {
     },
     runtime: { onMessage: { addListener: (listener: typeof onMessage) => (onMessage = listener) } },
   });
-  await import('../../src/background/index');
+  await import('../../src/background/engine');
 });
 
 afterEach(() => vi.unstubAllGlobals());
@@ -230,6 +229,17 @@ describe('background', () => {
     prepare.mockResolvedValueOnce(WORKER_LOST).mockResolvedValue(LABELED);
     expect(await withOriginal('1')).toEqual(LABELED);
     expect(prepare.mock.calls.map(([, original]) => original?.bytes.byteLength ?? 0)).toEqual([1024, 0]);
+  });
+
+  it('reads the AI label of a video once, but asks again after a failed request', async () => {
+    const label = () => onMessage({ type: 'video-label', url: 'https://a.test/1.mp4' }, from(1));
+    const manifest = 'digitalsourcetype/trainedAlgorithmicMedia';
+    const video = Uint8Array.from(`\0\0\0\x08ftyp\0\0\0${String.fromCharCode(8 + manifest.length)}uuid${manifest}`, (char) => char.charCodeAt(0));
+    fetched.mockResolvedValueOnce(new Response(null, { status: 503 })).mockResolvedValueOnce(new Response(video, { status: 206 }));
+    expect(await label()).toBeNull();
+    expect(await label()).toBe('ai-generated');
+    expect(await label()).toBe('ai-generated');
+    expect(fetched).toHaveBeenCalledTimes(2);
   });
 
   it('counts only the tab in front of the window that was focused last as the tab in front', async () => {
