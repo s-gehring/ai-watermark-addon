@@ -11,7 +11,6 @@ const AIGC_LABEL = new RegExp(`AIGC[\\s\\S]{0,256}?${QUOTE}Label${QUOTE}\\s*:\\s
 const IPTC_AI_FIELD = /(?<!<\/)Iptc4xmpExt:AI(?:SystemUsed|SystemVersionUsed|PromptInformation|PromptWriterName)(?:\s*=\s*"|"?\s*:\s*"|>\s*(?:<rdf:(?:Alt|Bag|Seq)>\s*<rdf:li[^>]*>\s*)?|[\x61-\x77]|\x78[\s\S])[^\s"<]/;
 const CREDIT = '(?:photoshop:Credit(?:="|>)|\\x1c\\x02n[\\s\\S]{2})';
 const OTHER_SOURCE_TYPE = /digitalsourcetype\/(?!trainedAlgorithmicMedia|compositeWithTrainedAlgorithmicMedia)\w/;
-const SAMSUNG_GENAI = /(?:PEg_Info|PhotoEditor_Re_Edit_Data)[\s\S]{0,16384}?"genAIType"\s*:\s*[1-9]/;
 
 interface Matcher {
   test(text: string): boolean;
@@ -29,25 +28,28 @@ const COMFYUI: Matcher = {
 };
 const COMFYUI_WORKFLOW = /"last_node_id"\s*:\s*\d+\s*,\s*"last_link_id"\s*:\s*\d+/;
 
-const SD_SETTINGS = /Steps: \d+,\s*Sampler: /;
-const SD_SETTINGS_ALL = new RegExp(SD_SETTINGS, 'g');
-const SD_PNG_KEYWORD = 'parameters\x00';
-const SD_PNG_WINDOW = 16384;
-const SD_PNG: Matcher = {
-  test(text) {
-    let keyword = -1;
-    let next = text.indexOf(SD_PNG_KEYWORD);
-    if (next < 0) return false;
-    for (const { index } of text.matchAll(SD_SETTINGS_ALL)) {
-      while (next >= 0 && next + SD_PNG_KEYWORD.length <= index) {
-        keyword = next;
-        next = text.indexOf(SD_PNG_KEYWORD, next + SD_PNG_KEYWORD.length);
+function after(keyword: RegExp, target: RegExp, window: number): Matcher {
+  return {
+    test(text) {
+      const keywords = text.matchAll(keyword);
+      let next = keywords.next();
+      if (next.done) return false;
+      let end = -1;
+      for (const { index } of text.matchAll(target)) {
+        while (!next.done && next.value.index + next.value[0].length <= index) {
+          end = next.value.index + next.value[0].length;
+          next = keywords.next();
+        }
+        if (end >= 0 && index - end <= window) return true;
       }
-      if (keyword >= 0 && index - keyword - SD_PNG_KEYWORD.length <= SD_PNG_WINDOW) return true;
-    }
-    return false;
-  },
-};
+      return false;
+    },
+  };
+}
+
+const SD_SETTINGS = /Steps: \d+,\s*Sampler: /;
+const SD_PNG = after(/parameters\x00/g, new RegExp(SD_SETTINGS, 'g'), 16384);
+const SAMSUNG_GENAI = after(/PEg_Info|PhotoEditor_Re_Edit_Data/g, /"genAIType"\s*:\s*[1-9]/g, 16384);
 
 const PATTERNS: ReadonlyArray<[MetadataReason, Matcher]> = [
   ['synthid', /c2pa\.\w+[\s\S]{0,80}?\bSynthID\b/],

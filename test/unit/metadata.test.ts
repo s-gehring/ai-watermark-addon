@@ -162,6 +162,13 @@ describe('detectAiMetadata', () => {
     expect(detectAiMetadata(latin1(`\xff\xd8\xff\xdb...image data...\xff\xd9${reEdit}`))).toBe('samsung');
   });
 
+  it('detects the Galaxy AI marker only within 16384 bytes of its keyword', () => {
+    const trailer = (text: string) => latin1(`\xff\xd8\xff\xd9PEg_Info${text}"genAIType":1}SEFH`);
+    expect(detectAiMetadata(trailer('x'.repeat(16384)))).toBe('samsung');
+    expect(detectAiMetadata(trailer('x'.repeat(16385)))).toBeNull();
+    expect(detectAiMetadata(trailer(`${'x'.repeat(16385)}PhotoEditor_Re_Edit_Data{`))).toBe('samsung');
+  });
+
   it('does not treat Samsung edits without a generative AI tool as AI', () => {
     const trailer = 'PEg_Info{"genImageVersion":"v1","genAIType":0}SEFH';
     expect(detectAiMetadata(latin1(`\xff\xd8\xff\xdb...image data...\xff\xd9${trailer}`))).toBeNull();
@@ -257,6 +264,7 @@ describe('detectAiMetadata', () => {
     ['an unterminated ComfyUI node name', filled('"class_type":"', 'Sampler', 512 * KB)],
     ['an unterminated ComfyUI node name after a UTF-16 key', filled(utf16('"class_type":"'), 'Sampler', 512 * KB)],
     ['repeated PNG parameters keywords', filled('', 'parameters\x00', 4096 * KB)],
+    ['repeated Galaxy AI keywords', filled('', 'PEg_Info', 4096 * KB)],
   ])('scans %s in under a second', (_, bytes) => {
     const started = performance.now();
     expect(detectAiMetadata(bytes)).toBeNull();
