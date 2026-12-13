@@ -585,7 +585,7 @@ async function badgeCenter(owner: string): Promise<{ x: number; y: number }> {
 
 interface VideoBadge {
   look: 'full' | 'quiet';
-  centered: boolean;
+  fromRight: number;
   top: number;
   height: number;
 }
@@ -598,7 +598,7 @@ async function videoBadge(): Promise<VideoBadge | null> {
     const box = badge.getBoundingClientRect();
     return {
       look: badge.classList.contains('quiet') ? 'quiet' : 'full',
-      centered: Math.abs(box.left + box.right - player.left - player.right) <= 2,
+      fromRight: Math.round(player.right - box.right),
       top: Math.round(box.top - player.top),
       height: Math.round(box.height),
     };
@@ -956,7 +956,7 @@ describe('page with videos', () => {
       expect(await waitForBadges({ player: ['clean'] }, 60_000)).toMatchObject([{ text: expect.stringMatching(/^AI\d\d %$/) }]);
       expect(await waitForBadges({ player: ['possible'] }, 60_000)).toMatchObject([{ text: expect.stringMatching(/^AI\?9\d %$/) }]);
       await waitForVideoBadge('quiet', 16);
-      expect(await videoBadge()).toMatchObject({ centered: true, top: 0 });
+      expect(await videoBadge()).toMatchObject({ fromRight: 6, top: 0 });
       await driver.actions().move(await badgeCenter('player')).perform();
       expect((await openDetails())?.rows).toEqual(['clear', 'off', 'maybe']);
       await saveOptions({ videoCheck: 'off' });
@@ -969,12 +969,22 @@ describe('page with videos', () => {
   it('shrinks the badge of a playing video until the pointer moves over it or the video pauses', async () => {
     await driver.get(`${origin}/player`);
     await waitForVideoBadge('quiet');
-    expect(await videoBadge()).toEqual({ look: 'quiet', centered: true, top: 0, height: 4 });
+    expect(await videoBadge()).toEqual({ look: 'quiet', fromRight: 6, top: 0, height: 4 });
     await driver.actions().move({ x: 100, y: 300 }).perform();
     await waitForVideoBadge('full');
-    expect(await videoBadge()).toEqual({ look: 'full', centered: true, top: 0, height: 20 });
+    expect(await videoBadge()).toEqual({ look: 'full', fromRight: 6, top: 0, height: 20 });
     await waitForVideoBadge('quiet');
     await driver.executeScript(() => document.querySelector('video')!.pause());
+    await waitForVideoBadge('full');
+  }, 60_000);
+
+  it('shows no badge while the page shows something in full screen', async () => {
+    await driver.get(`${origin}/player`);
+    await waitForVideoBadge('quiet');
+    await driver.executeScript(() => document.addEventListener('click', () => void document.getElementById('player')!.requestFullscreen()));
+    await driver.actions().move({ x: 100, y: 300 }).click().perform();
+    await driver.wait(async () => !(await visibleBadges()).length, 10_000);
+    await driver.executeScript(() => document.exitFullscreen());
     await waitForVideoBadge('full');
   }, 60_000);
 

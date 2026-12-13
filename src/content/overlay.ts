@@ -153,6 +153,7 @@ export class BadgeLayer {
     addEventListener('resize', schedule, { passive: true });
     for (const type of ['pointermove', 'pointerdown'] as const) addEventListener(type, this.onPointer, { capture: true, passive: true });
     for (const type of ['play', 'pause']) document.addEventListener(type, schedule, true);
+    document.addEventListener('fullscreenchange', schedule);
     setInterval(() => this.badges.size && this.scheduleUpdate(), 750);
   }
 
@@ -270,8 +271,7 @@ export class BadgeLayer {
     const badge = anchor.getBoundingClientRect();
     const width = this.details.offsetWidth;
     const height = this.details.offsetHeight;
-    const left = anchor.classList.contains('video') ? (badge.left + badge.right - width) / 2 : badge.right - width;
-    const x = Math.min(Math.max(left, MARGIN), viewportWidth - width - MARGIN);
+    const x = Math.min(Math.max(badge.right - width, MARGIN), viewportWidth - width - MARGIN);
     const below = badge.bottom + GAP;
     const y = below + height <= viewportHeight - MARGIN ? below : Math.max(badge.top - GAP - height, MARGIN);
     this.details.style.transform = `translate(${Math.round(x - origin.left)}px, ${Math.round(y - origin.top)}px)`;
@@ -289,12 +289,17 @@ export class BadgeLayer {
         continue;
       }
       if (badge.dismissed || !isDisplayed(badge.state, this.options)) continue;
+      if (document.fullscreenElement) {
+        badge.node.hidden = true;
+        badge.box = null;
+        continue;
+      }
       const width = badge.node.offsetWidth || 40;
       const height = badge.node.offsetHeight || 22;
       const clip = visibleBox(element, viewportWidth, viewportHeight);
       const box = clip?.box;
       const video = element instanceof HTMLVideoElement ? element : null;
-      const x = !box ? 0 : video ? (box.left + box.right - width) / 2 : box.right - INSET - width;
+      const x = !box ? 0 : box.right - INSET - width;
       const y = !box ? 0 : video ? box.top : box.top + INSET;
       const visible =
         !!box &&
@@ -310,8 +315,8 @@ export class BadgeLayer {
       const layer = clip.fixed ? this.screen : this.page;
       const origin = origins.get(layer)!;
       this.place(badge.node, layer);
-      const left = video ? x + width / 2 : x;
-      badge.node.style.transform = `translate(${Math.round(left - origin.left)}px, ${Math.round(y - origin.top)}px)${video ? ' translateX(-50%)' : ''}`;
+      const left = video ? x + width : x;
+      badge.node.style.transform = `translate(${Math.round(left - origin.left)}px, ${Math.round(y - origin.top)}px)${video ? ' translateX(-100%)' : ''}`;
       badge.node.classList.toggle('video', !!video);
       badge.node.classList.toggle('live', isLive(element, badge.state));
       if (video) badge.node.classList.toggle('quiet', !video.paused && element !== this.open && performance.now() > badge.loudUntil);

@@ -33,7 +33,7 @@ The three checks below wait up to 0.8 s for the label. A label that arrives in t
 
 `<video>` elements of the same minimum size get a badge if something says that they are AI-generated. Otherwise the badge shows the model's score while the video plays. A missing label proves nothing, so there is no green check mark. Invisible watermarks are not checked.
 
-The badge hangs from the middle of the top edge, where the players of YouTube and TikTok have no buttons. It shows in full for 3 seconds, then shrinks to a narrow violet strip so that it does not cover the video, and comes back while the video is paused or the pointer moves over it. A preview image gets no badge of its own while the video lies over it.
+The badge hangs from the top edge on the right. It shows in full for 3 seconds, then shrinks to a narrow strip that lets clicks through, so that it does not cover the video or the player's buttons, and comes back while the video is paused or the pointer moves over it. In full screen there is no badge. A preview image gets no badge of its own while the video lies over it.
 
 - **YouTube** (badge "AI · YouTube"): the notice "How this was made" below a video on the watch page and on Shorts, recognized by its link to YouTube's help page on altered or synthetic content. The notice for automatic dubbing links to a different page and does not count. Ads get no badge.
 - **TikTok** (badge "AI · TikTok"): the AI tag in the description of a video, set by the creator or by TikTok.
