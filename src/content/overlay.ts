@@ -42,6 +42,10 @@ const STYLE = `
   max-width: 36px; height: 4px; padding: 0; border: 0; border-radius: 0 0 4px 4px;
   background: #8b5cf6; color: transparent; opacity: 0.8; box-shadow: none; pointer-events: none;
 }
+.badge.video.live { width: auto; min-width: 22px; padding: 0 8px; font-variant-numeric: tabular-nums; }
+.badge.video.live.clean, .badge.video.live.pending { background: rgba(24, 24, 27, 0.7); }
+.badge.video.live.quiet { max-width: 160px; height: 16px; padding: 0 6px; border-radius: 0 0 7px 7px; color: #fff; font-size: 10px; opacity: 0.75; }
+.badge.video.live.possible { background: rgba(91, 33, 182, 0.85); color: #fff; }
 .spinner {
   width: 10px; height: 10px; border-radius: 50%;
   border: 2px solid rgba(255, 255, 255, 0.3); border-top-color: #fff;
@@ -89,7 +93,7 @@ export type BadgeState =
   | { kind: 'pending' }
   | { kind: 'ai'; verdict: OkVerdict }
   | { kind: 'possible'; verdict: ModelVerdict | FramesVerdict }
-  | { kind: 'clean'; verdict: ModelVerdict }
+  | { kind: 'clean'; verdict: ModelVerdict | FramesVerdict }
   | { kind: 'failed'; error: Exclude<VerdictError, 'cancelled'> };
 
 export interface DisplayOptions {
@@ -186,7 +190,7 @@ export class BadgeLayer {
       this.place(node, this.page);
       this.badges.set(element, badge);
     }
-    if (!(isSuspectVideo(badge.state) && isSuspectVideo(state))) badge.dismissed = false;
+    if (!(isLive(element, badge.state) && isLive(element, state))) badge.dismissed = false;
     badge.state = state;
     render(badge, this.options);
     if (element === this.open) this.renderDetails();
@@ -309,6 +313,7 @@ export class BadgeLayer {
       const left = video ? x + width / 2 : x;
       badge.node.style.transform = `translate(${Math.round(left - origin.left)}px, ${Math.round(y - origin.top)}px)${video ? ' translateX(-50%)' : ''}`;
       badge.node.classList.toggle('video', !!video);
+      badge.node.classList.toggle('live', isLive(element, badge.state));
       if (video) badge.node.classList.toggle('quiet', !video.paused && element !== this.open && performance.now() > badge.loudUntil);
     }
     const open = this.open && this.badges.get(this.open);
@@ -377,8 +382,8 @@ function isStillOf(image: Box, videos: Box[]): boolean {
   });
 }
 
-function isSuspectVideo(state: BadgeState): boolean {
-  return state.kind === 'possible' && state.verdict.source === 'frames';
+function isLive(element: Element, state: BadgeState): boolean {
+  return element instanceof HTMLVideoElement && (state.kind === 'pending' || ('verdict' in state && state.verdict.source === 'frames'));
 }
 
 function isDisplayed(state: BadgeState, options: DisplayOptions): boolean {
@@ -391,9 +396,11 @@ function isRendered(element: Element): boolean {
   return element.checkVisibility({ visibilityProperty: true }) && (painted?.checkVisibility({ opacityProperty: true }) ?? true);
 }
 
+const VIDEO_LOOKS = ['video', 'live', 'quiet'];
+
 function render(badge: Badge, options: DisplayOptions): void {
   const { node, state } = badge;
-  node.className = `badge ${state.kind}`;
+  node.className = ['badge', state.kind, ...VIDEO_LOOKS.filter((look) => node.classList.contains(look))].join(' ');
   node.hidden = badge.dismissed || !isDisplayed(state, options);
   switch (state.kind) {
     case 'ai':
@@ -403,7 +410,7 @@ function render(badge: Badge, options: DisplayOptions): void {
       node.replaceChildren(aiLabel(state.verdict, options.showScore, 'AI?'));
       break;
     case 'clean':
-      node.replaceChildren(checkMark());
+      node.replaceChildren(state.verdict.source === 'frames' && options.showScore ? aiLabel(state.verdict, true) : checkMark());
       break;
     case 'pending': {
       const spinner = document.createElement('span');
@@ -518,7 +525,7 @@ function detailsContent(state: BadgeState, options: DisplayOptions): HTMLElement
 }
 
 function headline({ kind, verdict }: ScoredState): string {
-  if (verdict.source === 'frames') return browser.i18n.getMessage('detailsPossibleParts');
+  if (verdict.source === 'frames') return browser.i18n.getMessage(kind === 'possible' ? 'detailsVideoPossible' : 'detailsVideoClean');
   return browser.i18n.getMessage(verdict.source === 'model' ? MODEL_RESULT[kind].headline : 'detailsLabeledAi');
 }
 
@@ -536,9 +543,11 @@ function checkList({ kind, verdict }: ScoredState, options: DisplayOptions): HTM
       ? row(message('badgeMetadata'), 'hit', message('detailsFound'), text('div', 'note', reasonText(verdict)))
       : statusRow(message('badgeMetadata'), verdict.metadata, message('detailsNoMetadata'));
   if (verdict.source === 'frames') {
-    const note = text('div', 'note', [...verdict.parts.map(timeRange), message('detailsThreshold', [percent(model.sections.threshold)])].join(' · '));
+    const note = text('div', 'note', message('detailsVideoNote', [percent(model.video.threshold)]));
+    if (verdict.parts.length) note.append(text('div', '', message('detailsVideoParts', [verdict.parts.map(timeRange).join(', ')])));
     const list = text('ul', 'checks');
-    list.append(metadata, row(message('detailsWatermark'), 'off', message('detailsSkipped')), row(message('detailsModels'), 'maybe', percent(verdict.score), note));
+    const value = row(message('detailsModels'), kind === 'possible' ? 'maybe' : 'off', `${Math.round(verdict.score * 100)} %`, note);
+    list.append(metadata, row(message('detailsWatermark'), 'off', message('detailsSkipped')), value);
     return list;
   }
   const provider = verdict.source === 'synthid' && (verdict.provider === 'openai' ? 'SynthID, OpenAI' : 'SynthID, Google');

@@ -157,7 +157,7 @@ const LOGO_PAGE = `<!doctype html>
 <html><body style="margin:0"><video id="sora" src="/sora.mp4" autoplay muted loop></video></body></html>`;
 
 const SUSPICIOUS_PAGE = `<!doctype html>
-<html><body style="margin:0"><video id="suspicious" src="/suspicious.mp4" autoplay muted loop></video></body></html>`;
+<html><body style="margin:0"><video id="player" src="/suspicious.mp4" autoplay muted loop></video></body></html>`;
 const PLAYER_PAGE = `<!doctype html>
 <html><head><meta charset="utf-8"><style>body { margin: 0; } #player { position: relative; margin: 40px; width: 480px; height: 360px; } #player > * { position: absolute; width: 480px; height: 360px; }</style></head><body>
   <div id="player"><img src="/ai.jpg?still"><video src="/playing.mp4" autoplay muted loop></video></div>
@@ -605,8 +605,7 @@ async function videoBadge(): Promise<VideoBadge | null> {
   });
 }
 
-async function waitForVideoBadge(look: VideoBadge['look']): Promise<void> {
-  const height = look === 'quiet' ? 4 : 20;
+async function waitForVideoBadge(look: VideoBadge['look'], height = look === 'quiet' ? 4 : 20): Promise<void> {
   await driver.wait(async () => {
     const badge = await videoBadge();
     return badge?.look === look && badge.height === height;
@@ -947,15 +946,18 @@ describe('page with videos', () => {
     expect((await openDetails())?.rows).toEqual(['clear', 'hit', 'off']);
   }, 60_000);
 
-  it('marks a playing video whose frames the model scores above the threshold, but not while that check is switched off', async () => {
+  it('keeps the score of a playing video in view and turns it into a warning, but not while that check is switched off', async () => {
     try {
       await saveOptions({ videoCheck: 'off' });
       await driver.get(`${origin}/suspicious`);
       await driver.sleep(5000);
-      await saveOptions({ videoCheck: 'thorough' });
-      const badges = await waitForBadges({ suspicious: ['possible'] }, 120_000);
-      expect(badges).toMatchObject([{ kind: 'possible', text: expect.stringMatching(/^AI\?9[789] %$/) }]);
-      await driver.actions().move(await badgeCenter('suspicious')).perform();
+      expect(await visibleBadges()).toEqual([]);
+      await saveOptions({ videoCheck: 'economical' });
+      expect(await waitForBadges({ player: ['clean'] }, 60_000)).toMatchObject([{ text: expect.stringMatching(/^AI\d\d %$/) }]);
+      expect(await waitForBadges({ player: ['possible'] }, 60_000)).toMatchObject([{ text: expect.stringMatching(/^AI\?9\d %$/) }]);
+      await waitForVideoBadge('quiet', 16);
+      expect(await videoBadge()).toMatchObject({ centered: true, top: 0 });
+      await driver.actions().move(await badgeCenter('player')).perform();
       expect((await openDetails())?.rows).toEqual(['clear', 'off', 'maybe']);
       await saveOptions({ videoCheck: 'off' });
       await driver.wait(async () => !(await visibleBadges()).length, 10_000);

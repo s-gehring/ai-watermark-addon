@@ -6,7 +6,7 @@ import { BadgeLayer } from './overlay';
 import { labelFirst, PlatformLabels } from './platform-labels';
 import { VideoFrames } from './video-frames';
 import { hasAiLabel, showsAd, videoPlatformOf } from './video-labels';
-import { VideoSections, type SuspectParts } from './video-sections';
+import { VideoScores, type VideoValue } from './video-scores';
 
 const WATCHED_ATTRIBUTES = ['src', 'srcset', 'style', 'class'];
 const OBSERVED: MutationObserverInit = { childList: true, subtree: true, attributes: true, attributeFilter: WATCHED_ATTRIBUTES };
@@ -42,7 +42,7 @@ export class Scanner {
   private readonly videoPlatform = videoPlatformOf(location.hostname);
   private videoTimer = 0;
   private readonly frames = new VideoFrames(markInFrame, (video, key, scheme) => this.onVideoMark(video, key, scheme));
-  private readonly sections = new VideoSections(scoreFrame, (video, key, suspect) => this.onSuspectParts(video, key, suspect));
+  private readonly scores = new VideoScores(scoreFrame, (video, key, value) => this.onVideoValue(video, key, value));
   private readonly layer: BadgeLayer;
   private readonly io: IntersectionObserver;
   private readonly mo: MutationObserver;
@@ -62,7 +62,8 @@ export class Scanner {
   }
 
   start(): void {
-    const { showScore, showChecked, threshold } = this.settings;
+    const { showScore, showChecked, threshold, videoCheck } = this.settings;
+    this.scores.level = videoCheck;
     this.layer.setOptions({ showScore, showChecked, threshold, possibleFrom: possibleFrom(this.settings) });
     this.shadowRoots = new WeakSet();
     this.mo.observe(document.documentElement, OBSERVED);
@@ -81,7 +82,7 @@ export class Scanner {
     clearTimeout(this.videoTimer);
     this.videoTimer = 0;
     this.frames.stop();
-    this.sections.stop();
+    this.scores.stop();
     this.checkedUrl = new WeakMap();
     this.inView.clear();
     this.pendingRoots = [];
@@ -243,7 +244,7 @@ export class Scanner {
       return;
     }
     if (this.settings.checkWatermark) this.frames.watch(video, key);
-    if (this.settings.videoCheck !== 'off') this.sections.watch(video, key);
+    if (this.settings.videoCheck !== 'off') this.scores.watch(video, key);
     if (this.settings.checkMetadata && isDirectFile(url)) {
       void videoLabel(url).then((reason) => {
         if (!reason || this.checkedUrl.get(video) !== key) return;
@@ -255,14 +256,21 @@ export class Scanner {
 
   private onVideoMark(video: HTMLVideoElement, key: string, scheme: WatermarkScheme): void {
     if (this.checkedUrl.get(video) !== key) return;
-    this.sections.unwatch(video);
+    this.scores.unwatch(video);
     this.layer.set(video, { kind: 'ai', verdict: { ok: true, score: 1, source: 'watermark', scheme, metadata: this.videoMetadata(key) } });
   }
 
-  private onSuspectParts(video: HTMLVideoElement, key: string, suspect: SuspectParts | null): void {
+  private onVideoValue(video: HTMLVideoElement, key: string, value: VideoValue | 'pending' | null): void {
     if (this.checkedUrl.get(video) !== key) return;
-    if (suspect) this.layer.set(video, { kind: 'possible', verdict: { ok: true, source: 'frames', ...suspect, metadata: this.videoMetadata(key) } });
-    else this.layer.remove(video);
+    if (!value) {
+      this.layer.remove(video);
+    } else if (value === 'pending') {
+      this.layer.set(video, { kind: 'pending' });
+    } else {
+      const { score, suspicious, parts } = value;
+      const verdict = { ok: true, source: 'frames', score, parts, metadata: this.videoMetadata(key) } as const;
+      this.layer.set(video, { kind: suspicious ? 'possible' : 'clean', verdict });
+    }
   }
 
   private videoMetadata(url: string): CheckStatus {
@@ -272,7 +280,7 @@ export class Scanner {
 
   private unwatch(video: HTMLVideoElement): void {
     this.frames.unwatch(video);
-    this.sections.unwatch(video);
+    this.scores.unwatch(video);
   }
 
   private consider(element: Element): void {
