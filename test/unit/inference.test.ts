@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Verdict } from '../../src/shared/messages';
 import type { HeldImage } from '../../src/background/inference';
-import type { WorkerCommand, WorkerRequest, WorkerResponse } from '../../src/background/worker';
+import type { FrameRequest, WorkerCommand, WorkerRequest, WorkerResponse } from '../../src/background/worker';
 
 class FakeWorker {
   static created: FakeWorker[] = [];
@@ -9,7 +9,7 @@ class FakeWorker {
   backend: WorkerResponse['backend'];
   onmessage: ((event: { data: WorkerResponse }) => void) | null = null;
   onerror: ((event: { message: string }) => void) | null = null;
-  readonly requests: (WorkerRequest | WorkerCommand)[] = [];
+  readonly requests: (WorkerRequest | FrameRequest | WorkerCommand)[] = [];
   terminated = false;
 
   constructor(readonly url: string) {
@@ -17,7 +17,7 @@ class FakeWorker {
     FakeWorker.created.push(this);
   }
 
-  postMessage(request: WorkerRequest | WorkerCommand): void {
+  postMessage(request: WorkerRequest | FrameRequest | WorkerCommand): void {
     this.requests.push(request);
   }
 
@@ -41,6 +41,7 @@ const CHECKS = { checkMetadata: false, checkWatermark: false };
 const image = () => ({ bytes: new ArrayBuffer(4), type: 'image/png' });
 
 let prepare: typeof import('../../src/background/inference').prepare;
+let markInFrame: typeof import('../../src/background/inference').markInFrame;
 let LOST: typeof import('../../src/background/inference').WORKER_LOST;
 let timeout: number;
 let keepAwake: number;
@@ -51,7 +52,7 @@ async function startBackground(): Promise<void> {
   vi.resetModules();
   FakeWorker.created = [];
   FakeWorker.gpu = true;
-  ({ prepare, WORKER_LOST: LOST, STALL_TIMEOUT_MS: timeout, KEEP_AWAKE_MS: keepAwake } = await import('../../src/background/inference'));
+  ({ prepare, markInFrame, WORKER_LOST: LOST, STALL_TIMEOUT_MS: timeout, KEEP_AWAKE_MS: keepAwake } = await import('../../src/background/inference'));
 }
 
 async function request(): Promise<{ prepared: ReturnType<typeof prepare> }> {
@@ -95,6 +96,20 @@ afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+});
+
+describe('markInFrame', () => {
+  it('passes on the mark the worker found, and none when the worker is lost', async () => {
+    const found = markInFrame(image());
+    await vi.advanceTimersByTimeAsync(0);
+    const [worker] = FakeWorker.created;
+    worker.onmessage!({ data: { id: worker.requests[0].id, scheme: 'sora-visible', backend: worker.backend } });
+    expect(await found).toBe('sora-visible');
+    const lost = markInFrame(image());
+    await vi.advanceTimersByTimeAsync(0);
+    worker.onerror!({ message: 'gone' });
+    expect(await lost).toBeNull();
+  });
 });
 
 describe('prepare', () => {

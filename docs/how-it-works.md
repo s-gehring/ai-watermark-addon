@@ -31,13 +31,16 @@ The three checks below wait up to 0.8 s for the label. A label that arrives in t
 
 ## Videos
 
-`<video>` elements of the same minimum size get a badge only if something says that they are AI-generated. A missing label proves nothing, so there is no green check mark, and the frames are not analyzed.
+`<video>` elements of the same minimum size get a badge only if something says that they are AI-generated. A missing label proves nothing, so there is no green check mark, and neither the invisible watermarks nor the model are checked.
+
+The badge hangs from the middle of the top edge, where the players of YouTube and TikTok have no buttons. It shows in full for 3 seconds, then shrinks to a narrow violet strip so that it does not cover the video, and comes back while the video is paused or the pointer moves over it. A preview image gets no badge of its own while the video lies over it.
 
 - **YouTube** (badge "AI · YouTube"): the notice "How this was made" below a video on the watch page and on Shorts, recognized by its link to YouTube's help page on altered or synthetic content. The notice for automatic dubbing links to a different page and does not count. Ads get no badge.
 - **TikTok** (badge "AI · TikTok"): the AI tag in the description of a video, set by the creator or by TikTok.
 - **Metadata** (badge "AI · Metadata"): the labels of the [metadata check](#1-metadata) in MP4 and MOV files that the page embeds by URL. The background script walks through the top-level boxes of the file with range requests of 64 KB and reads the `uuid` box (C2PA, XMP) and the metadata boxes in `moov` (AIGC label, ComfyUI graph). It stops after 8 requests or 4 MB.
+- **Visible marks** (badge "AI · Watermark"): while a video plays, the add-on reads a frame every 1.5 seconds, at most 20 per video, scaled to 480 px on the short side, and looks for the [visible marks](#visible-gemini-logo) of the image check and for the logo of Sora. Two frames have to show the same mark. The Sora logo changes its place every few seconds and sits anywhere in reposts, so it is searched in the whole frame: a coarse search at 11 to 28 % of the short side (24 cells wide, steps of 5 %) picks 8 places, and at each of them the correlation with the full template (48 × 17 cells) and with the word "Sora" alone both have to reach 0.7. Frames of videos that the page itself may not read (files from other domains without a CORS header) and of DRM videos are skipped.
 
-The platform labels are read from the page without a request, only on www.youtube.com and www.tiktok.com, not in embedded players and not on the mobile site m.youtube.com. Streamed videos (`blob:` URLs, as on most video platforms) have no file whose metadata could be read. The settings for platform labels and metadata apply to videos, too.
+The platform labels are read from the page without a request, only on www.youtube.com and www.tiktok.com, not in embedded players and not on the mobile site m.youtube.com. Streamed videos (`blob:` URLs, as on most video platforms) have no file whose metadata could be read. The settings for platform labels, metadata and watermarks apply to videos, too.
 
 ## 1. Metadata
 

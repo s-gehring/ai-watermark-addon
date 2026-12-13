@@ -9,8 +9,11 @@ export function videoPlatformOf(hostname: string): VideoPlatform | null {
   return null;
 }
 
+export function showsAd(platform: VideoPlatform | null, video: Element): boolean {
+  return platform === 'youtube' && !!video.closest('.ad-showing');
+}
+
 function youtubeLabel(video: Element): boolean {
-  if (video.closest('.ad-showing')) return false;
   const page = video.closest('ytd-watch-flexy, ytd-shorts');
   const shown = page?.getAttribute('video-id');
   if (shown && !location.href.includes(shown)) return false;
@@ -18,6 +21,7 @@ function youtubeLabel(video: Element): boolean {
 }
 
 export function hasAiLabel(platform: VideoPlatform, video: Element): boolean {
+  if (showsAd(platform, video)) return false;
   if (platform === 'youtube') return youtubeLabel(video);
   return !!video.closest('article')?.querySelector(TIKTOK_AI_TAG);
 }
