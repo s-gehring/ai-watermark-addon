@@ -42,6 +42,7 @@ const image = () => ({ bytes: new ArrayBuffer(4), type: 'image/png' });
 
 let prepare: typeof import('../../src/background/inference').prepare;
 let markInFrame: typeof import('../../src/background/inference').markInFrame;
+let scoreFrame: typeof import('../../src/background/inference').scoreFrame;
 let LOST: typeof import('../../src/background/inference').WORKER_LOST;
 let timeout: number;
 let keepAwake: number;
@@ -52,7 +53,7 @@ async function startBackground(): Promise<void> {
   vi.resetModules();
   FakeWorker.created = [];
   FakeWorker.gpu = true;
-  ({ prepare, markInFrame, WORKER_LOST: LOST, STALL_TIMEOUT_MS: timeout, KEEP_AWAKE_MS: keepAwake } = await import('../../src/background/inference'));
+  ({ prepare, markInFrame, scoreFrame, WORKER_LOST: LOST, STALL_TIMEOUT_MS: timeout, KEEP_AWAKE_MS: keepAwake } = await import('../../src/background/inference'));
 }
 
 async function request(): Promise<{ prepared: ReturnType<typeof prepare> }> {
@@ -109,6 +110,20 @@ describe('markInFrame', () => {
     await vi.advanceTimersByTimeAsync(0);
     worker.onerror!({ message: 'gone' });
     expect(await lost).toBeNull();
+  });
+});
+
+describe('scoreFrame', () => {
+  it('passes on the score and its duration, and no score when the worker is lost', async () => {
+    const scored = scoreFrame(image());
+    await vi.advanceTimersByTimeAsync(0);
+    const [worker] = FakeWorker.created;
+    worker.onmessage!({ data: { id: worker.requests[0].id, score: 0.4, ms: 120, backend: worker.backend } });
+    expect(await scored).toMatchObject({ score: 0.4, ms: 120 });
+    const lost = scoreFrame(image());
+    await vi.advanceTimersByTimeAsync(0);
+    worker.onerror!({ message: 'gone' });
+    expect(await lost).toEqual({ score: null, ms: 0 });
   });
 });
 

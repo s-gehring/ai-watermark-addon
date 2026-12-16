@@ -1,5 +1,5 @@
 import model from '../../model.json';
-import { EMPTY_STATS, type CheckStatus, type FrameStats, type Platform, type Verdict, type VerdictError, type WatermarkScheme } from '../shared/messages';
+import { EMPTY_STATS, type CheckStatus, type FrameStats, type Platform, type TimeRange, type Verdict, type VerdictError, type WatermarkScheme } from '../shared/messages';
 import { composedContains, LAYER_TAG, parentOf, styleOf } from './dom';
 
 const INSET = 6;
@@ -42,6 +42,10 @@ const STYLE = `
   max-width: 36px; height: 4px; padding: 0; border: 0; border-radius: 0 0 4px 4px;
   background: #8b5cf6; color: transparent; opacity: 0.8; box-shadow: none; pointer-events: none;
 }
+.badge.video.live { width: auto; min-width: 22px; padding: 0 8px; font-variant-numeric: tabular-nums; }
+.badge.video.live.clean, .badge.video.live.pending { background: rgba(24, 24, 27, 0.7); }
+.badge.video.live.quiet { max-width: 160px; height: 16px; padding: 0 6px; border-radius: 0 0 7px 7px; color: #fff; font-size: 10px; opacity: 0.75; }
+.badge.video.live.possible { background: rgba(91, 33, 182, 0.85); color: #fff; }
 .spinner {
   width: 10px; height: 10px; border-radius: 50%;
   border: 2px solid rgba(255, 255, 255, 0.3); border-top-color: #fff;
@@ -83,11 +87,13 @@ const STYLE = `
 type OkVerdict = Extract<Verdict, { ok: true }>;
 type ModelVerdict = Extract<Verdict, { ok: true; source: 'model' }>;
 
+type FramesVerdict = Extract<Verdict, { ok: true; source: 'frames' }>;
+
 export type BadgeState =
   | { kind: 'pending' }
   | { kind: 'ai'; verdict: OkVerdict }
-  | { kind: 'possible'; verdict: ModelVerdict }
-  | { kind: 'clean'; verdict: ModelVerdict }
+  | { kind: 'possible'; verdict: ModelVerdict | FramesVerdict }
+  | { kind: 'clean'; verdict: ModelVerdict | FramesVerdict }
   | { kind: 'failed'; error: Exclude<VerdictError, 'cancelled'> };
 
 export interface DisplayOptions {
@@ -147,6 +153,7 @@ export class BadgeLayer {
     addEventListener('resize', schedule, { passive: true });
     for (const type of ['pointermove', 'pointerdown'] as const) addEventListener(type, this.onPointer, { capture: true, passive: true });
     for (const type of ['play', 'pause']) document.addEventListener(type, schedule, true);
+    document.addEventListener('fullscreenchange', schedule);
     setInterval(() => this.badges.size && this.scheduleUpdate(), 750);
   }
 
@@ -184,8 +191,8 @@ export class BadgeLayer {
       this.place(node, this.page);
       this.badges.set(element, badge);
     }
+    if (!(isLive(element, badge.state) && isLive(element, state))) badge.dismissed = false;
     badge.state = state;
-    badge.dismissed = false;
     render(badge, this.options);
     if (element === this.open) this.renderDetails();
     this.onChange();
@@ -264,8 +271,7 @@ export class BadgeLayer {
     const badge = anchor.getBoundingClientRect();
     const width = this.details.offsetWidth;
     const height = this.details.offsetHeight;
-    const left = anchor.classList.contains('video') ? (badge.left + badge.right - width) / 2 : badge.right - width;
-    const x = Math.min(Math.max(left, MARGIN), viewportWidth - width - MARGIN);
+    const x = Math.min(Math.max(badge.right - width, MARGIN), viewportWidth - width - MARGIN);
     const below = badge.bottom + GAP;
     const y = below + height <= viewportHeight - MARGIN ? below : Math.max(badge.top - GAP - height, MARGIN);
     this.details.style.transform = `translate(${Math.round(x - origin.left)}px, ${Math.round(y - origin.top)}px)`;
@@ -283,12 +289,17 @@ export class BadgeLayer {
         continue;
       }
       if (badge.dismissed || !isDisplayed(badge.state, this.options)) continue;
+      if (document.fullscreenElement) {
+        badge.node.hidden = true;
+        badge.box = null;
+        continue;
+      }
       const width = badge.node.offsetWidth || 40;
       const height = badge.node.offsetHeight || 22;
       const clip = visibleBox(element, viewportWidth, viewportHeight);
       const box = clip?.box;
       const video = element instanceof HTMLVideoElement ? element : null;
-      const x = !box ? 0 : video ? (box.left + box.right - width) / 2 : box.right - INSET - width;
+      const x = !box ? 0 : box.right - INSET - width;
       const y = !box ? 0 : video ? box.top : box.top + INSET;
       const visible =
         !!box &&
@@ -304,9 +315,10 @@ export class BadgeLayer {
       const layer = clip.fixed ? this.screen : this.page;
       const origin = origins.get(layer)!;
       this.place(badge.node, layer);
-      const left = video ? x + width / 2 : x;
-      badge.node.style.transform = `translate(${Math.round(left - origin.left)}px, ${Math.round(y - origin.top)}px)${video ? ' translateX(-50%)' : ''}`;
+      const left = video ? x + width : x;
+      badge.node.style.transform = `translate(${Math.round(left - origin.left)}px, ${Math.round(y - origin.top)}px)${video ? ' translateX(-100%)' : ''}`;
       badge.node.classList.toggle('video', !!video);
+      badge.node.classList.toggle('live', isLive(element, badge.state));
       if (video) badge.node.classList.toggle('quiet', !video.paused && element !== this.open && performance.now() > badge.loudUntil);
     }
     const open = this.open && this.badges.get(this.open);
@@ -375,6 +387,10 @@ function isStillOf(image: Box, videos: Box[]): boolean {
   });
 }
 
+function isLive(element: Element, state: BadgeState): boolean {
+  return element instanceof HTMLVideoElement && (state.kind === 'pending' || ('verdict' in state && state.verdict.source === 'frames'));
+}
+
 function isDisplayed(state: BadgeState, options: DisplayOptions): boolean {
   return state.kind === 'ai' || state.kind === 'possible' || options.showChecked;
 }
@@ -385,9 +401,11 @@ function isRendered(element: Element): boolean {
   return element.checkVisibility({ visibilityProperty: true }) && (painted?.checkVisibility({ opacityProperty: true }) ?? true);
 }
 
+const VIDEO_LOOKS = ['video', 'live', 'quiet'];
+
 function render(badge: Badge, options: DisplayOptions): void {
   const { node, state } = badge;
-  node.className = `badge ${state.kind}`;
+  node.className = ['badge', state.kind, ...VIDEO_LOOKS.filter((look) => node.classList.contains(look))].join(' ');
   node.hidden = badge.dismissed || !isDisplayed(state, options);
   switch (state.kind) {
     case 'ai':
@@ -397,7 +415,7 @@ function render(badge: Badge, options: DisplayOptions): void {
       node.replaceChildren(aiLabel(state.verdict, options.showScore, 'AI?'));
       break;
     case 'clean':
-      node.replaceChildren(checkMark());
+      node.replaceChildren(state.verdict.source === 'frames' && options.showScore ? aiLabel(state.verdict, true) : checkMark());
       break;
     case 'pending': {
       const spinner = document.createElement('span');
@@ -512,6 +530,7 @@ function detailsContent(state: BadgeState, options: DisplayOptions): HTMLElement
 }
 
 function headline({ kind, verdict }: ScoredState): string {
+  if (verdict.source === 'frames') return browser.i18n.getMessage(kind === 'possible' ? 'detailsVideoPossible' : 'detailsVideoClean');
   return browser.i18n.getMessage(verdict.source === 'model' ? MODEL_RESULT[kind].headline : 'detailsLabeledAi');
 }
 
@@ -528,6 +547,14 @@ function checkList({ kind, verdict }: ScoredState, options: DisplayOptions): HTM
     verdict.source === 'metadata'
       ? row(message('badgeMetadata'), 'hit', message('detailsFound'), text('div', 'note', reasonText(verdict)))
       : statusRow(message('badgeMetadata'), verdict.metadata, message('detailsNoMetadata'));
+  if (verdict.source === 'frames') {
+    const note = text('div', 'note', message('detailsVideoNote', [percent(model.video.threshold)]));
+    if (verdict.parts.length) note.append(text('div', '', message('detailsVideoParts', [verdict.parts.map(timeRange).join(', ')])));
+    const list = text('ul', 'checks');
+    const value = row(message('detailsModels'), kind === 'possible' ? 'maybe' : 'off', `${Math.round(verdict.score * 100)} %`, note);
+    list.append(metadata, row(message('detailsWatermark'), 'off', message('detailsSkipped')), value);
+    return list;
+  }
   const provider = verdict.source === 'synthid' && (verdict.provider === 'openai' ? 'SynthID, OpenAI' : 'SynthID, Google');
   const watermark =
     verdict.source === 'model'
@@ -590,6 +617,16 @@ function text(tag: string, className = '', content = ''): HTMLElement {
   if (className) node.className = className;
   if (content) node.textContent = content;
   return node;
+}
+
+function timeRange([from, to]: TimeRange): string {
+  return `${clock(from)}–${clock(to)}`;
+}
+
+function clock(seconds: number): string {
+  const total = Math.floor(seconds);
+  const [hours, minutes, rest] = [Math.floor(total / 3600), Math.floor(total / 60) % 60, String(total % 60).padStart(2, '0')];
+  return hours ? `${hours}:${String(minutes).padStart(2, '0')}:${rest}` : `${minutes}:${rest}`;
 }
 
 let percentFormat: Intl.NumberFormat | null = null;

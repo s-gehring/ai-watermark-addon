@@ -1,4 +1,4 @@
-import { CANCELLED, isFlagged, isPossible, type BackgroundRequest, type FrameStats, type MetadataReason, type Verdict, type WatermarkScheme } from '../shared/messages';
+import { CANCELLED, isFlagged, isPossible, type BackgroundRequest, type CheckStatus, type FrameScore, type FrameStats, type MetadataReason, type Verdict, type WatermarkScheme } from '../shared/messages';
 import { possibleFrom, type Settings } from '../shared/settings';
 import { hasBackgroundImage, imageUrlOf, isLargeEnough, knownOriginals, largerVariantsOf } from './candidates';
 import { shadowRootOf } from './dom';
@@ -6,6 +6,7 @@ import { BadgeLayer } from './overlay';
 import { labelFirst, PlatformLabels } from './platform-labels';
 import { VideoFrames } from './video-frames';
 import { hasAiLabel, showsAd, videoPlatformOf } from './video-labels';
+import { VideoScores, type VideoValue } from './video-scores';
 
 const WATCHED_ATTRIBUTES = ['src', 'srcset', 'style', 'class'];
 const OBSERVED: MutationObserverInit = { childList: true, subtree: true, attributes: true, attributeFilter: WATCHED_ATTRIBUTES };
@@ -13,6 +14,7 @@ const DISCOVERY_CHUNK = 400;
 const LABEL_GRACE_MS = 800;
 const OUT_OF_VIEW_DELAY_MS = 100;
 const VIDEO_LABEL_DELAY_MS = 250;
+const FRAME_RETRY_MS = 60_000;
 const LOAD_EVENTS = ['load', 'loadedmetadata'];
 
 export function mayContinue(deadline: IdleDeadline | undefined): boolean {
@@ -40,6 +42,7 @@ export class Scanner {
   private readonly videoPlatform = videoPlatformOf(location.hostname);
   private videoTimer = 0;
   private readonly frames = new VideoFrames(markInFrame, (video, key, scheme) => this.onVideoMark(video, key, scheme));
+  private readonly scores = new VideoScores(scoreFrame, (video, key, value) => this.onVideoValue(video, key, value));
   private readonly layer: BadgeLayer;
   private readonly io: IntersectionObserver;
   private readonly mo: MutationObserver;
@@ -59,7 +62,8 @@ export class Scanner {
   }
 
   start(): void {
-    const { showScore, showChecked, threshold } = this.settings;
+    const { showScore, showChecked, threshold, videoCheck } = this.settings;
+    this.scores.level = videoCheck;
     this.layer.setOptions({ showScore, showChecked, threshold, possibleFrom: possibleFrom(this.settings) });
     this.shadowRoots = new WeakSet();
     this.mo.observe(document.documentElement, OBSERVED);
@@ -78,6 +82,7 @@ export class Scanner {
     clearTimeout(this.videoTimer);
     this.videoTimer = 0;
     this.frames.stop();
+    this.scores.stop();
     this.checkedUrl = new WeakMap();
     this.inView.clear();
     this.pendingRoots = [];
@@ -232,17 +237,18 @@ export class Scanner {
     const key = labeled ? `${labeled} ${url}` : url;
     if (this.checkedUrl.get(video) === key) return;
     this.layer.remove(video);
-    this.frames.unwatch(video);
+    this.unwatch(video);
     this.checkedUrl.set(video, key);
     if (labeled) {
       this.layer.set(video, { kind: 'ai', verdict: { ok: true, score: 1, source: 'platform', platform: labeled } });
       return;
     }
     if (this.settings.checkWatermark) this.frames.watch(video, key);
+    if (this.settings.videoCheck !== 'off') this.scores.watch(video, key);
     if (this.settings.checkMetadata && isDirectFile(url)) {
       void videoLabel(url).then((reason) => {
         if (!reason || this.checkedUrl.get(video) !== key) return;
-        this.frames.unwatch(video);
+        this.unwatch(video);
         this.layer.set(video, { kind: 'ai', verdict: { ok: true, score: 1, source: 'metadata', reason } });
       });
     }
@@ -250,8 +256,31 @@ export class Scanner {
 
   private onVideoMark(video: HTMLVideoElement, key: string, scheme: WatermarkScheme): void {
     if (this.checkedUrl.get(video) !== key) return;
-    const metadata = !this.settings.checkMetadata ? 'off' : isDirectFile(key) ? 'clear' : 'skipped';
-    this.layer.set(video, { kind: 'ai', verdict: { ok: true, score: 1, source: 'watermark', scheme, metadata } });
+    this.scores.unwatch(video);
+    this.layer.set(video, { kind: 'ai', verdict: { ok: true, score: 1, source: 'watermark', scheme, metadata: this.videoMetadata(key) } });
+  }
+
+  private onVideoValue(video: HTMLVideoElement, key: string, value: VideoValue | 'pending' | null): void {
+    if (this.checkedUrl.get(video) !== key) return;
+    if (!value) {
+      this.layer.remove(video);
+    } else if (value === 'pending') {
+      this.layer.set(video, { kind: 'pending' });
+    } else {
+      const { score, suspicious, parts } = value;
+      const verdict = { ok: true, source: 'frames', score, parts, metadata: this.videoMetadata(key) } as const;
+      this.layer.set(video, { kind: suspicious ? 'possible' : 'clean', verdict });
+    }
+  }
+
+  private videoMetadata(url: string): CheckStatus {
+    if (!this.settings.checkMetadata) return 'off';
+    return isDirectFile(url) ? 'clear' : 'skipped';
+  }
+
+  private unwatch(video: HTMLVideoElement): void {
+    this.frames.unwatch(video);
+    this.scores.unwatch(video);
   }
 
   private consider(element: Element): void {
@@ -289,7 +318,7 @@ export class Scanner {
   }
 
   private forget(element: Element): void {
-    if (element instanceof HTMLVideoElement) this.frames.unwatch(element);
+    if (element instanceof HTMLVideoElement) this.unwatch(element);
     this.checkedUrl.delete(element);
     this.layer.remove(element);
     this.scheduleReport();
@@ -346,6 +375,12 @@ async function markInFrame(bytes: ArrayBuffer): Promise<WatermarkScheme | null> 
   } catch {
     return null;
   }
+}
+
+async function scoreFrame(bytes: ArrayBuffer): Promise<FrameScore> {
+  const request: BackgroundRequest = { type: 'video-score', bytes };
+  const answer = (await browser.runtime.sendMessage(request).catch(() => undefined)) as FrameScore | undefined;
+  return answer ?? { score: null, wait: FRAME_RETRY_MS };
 }
 
 function isDirectFile(url: string): boolean {

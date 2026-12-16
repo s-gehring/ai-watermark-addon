@@ -1,12 +1,13 @@
 import { LruCache } from '../shared/lru';
-import { CANCELLED, type BackgroundRequest, type MetadataReason, type Verdict } from '../shared/messages';
+import { CANCELLED, type BackgroundRequest, type FrameScore, type MetadataReason, type Verdict } from '../shared/messages';
 import { loadSettings, onSettingsChanged, type Settings } from '../shared/settings';
-import { markInFrame, prepare, WORKER_LOST } from './inference';
+import { markInFrame, prepare, scoreFrame, WORKER_LOST } from './inference';
 import { PageBudget } from './page-budget';
 import { PlatformLookup } from './platform-lookup';
 import { firstResult } from './queue';
 import { JobBoard, Lane, type Asker, type Job } from './scheduler';
 import { aiLabelOfVideo, rangeLoader } from './video-metadata';
+import { VideoPace } from './video-pace';
 import type { EncodedImage } from './worker';
 
 const MAX_BYTES = 40 * 1024 * 1024;
@@ -23,6 +24,7 @@ const originalBudget = new PageBudget(MAX_ORIGINAL_BYTES_PER_PAGE);
 const labelBudget = new PageBudget(MAX_LABEL_REQUESTS_PER_PAGE);
 const paidForOriginal = new WeakMap<Job, number>();
 const platformLookup = new PlatformLookup();
+const videoPace = new VideoPace();
 
 let settings: Settings | null = null;
 let checksVersion = 0;
@@ -115,6 +117,11 @@ async function videoLabel(url: string): Promise<MetadataReason | null> {
   return reason;
 }
 
+async function scoreVideoFrame(frame: EncodedImage): Promise<FrameScore> {
+  await settingsReady;
+  return videoPace.run(settings!.videoCheck, () => scoreFrame(frame));
+}
+
 browser.tabs.onRemoved.addListener((tabId) => {
   board.leaveTab(tabId);
   originalBudget.forgetTab(tabId);
@@ -129,6 +136,7 @@ browser.runtime.onMessage.addListener((message: unknown, sender) => {
   }
   if (request?.type === 'video-label') return videoLabel(request.url).catch(() => null);
   if (request?.type === 'video-frame') return markInFrame({ bytes: request.bytes, type: 'image/jpeg' });
+  if (request?.type === 'video-score') return scoreVideoFrame({ bytes: request.bytes, type: 'image/jpeg' });
   if (request?.type === 'out-of-view') {
     board.setOutOfView(tabId, frameId, new Set(request.ids));
     return undefined;

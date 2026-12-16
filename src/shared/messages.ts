@@ -43,17 +43,25 @@ export type VideoPlatform = 'youtube' | 'tiktok';
 
 export type Platform = ImagePlatform | VideoPlatform;
 
+export type TimeRange = [from: number, to: number];
+
 export type CheckStatus = 'clear' | 'off' | 'skipped';
 
 export type VerdictError = 'fetch' | 'decode' | 'model' | 'unsupported' | 'cancelled';
 
 export type Verdict =
   | { ok: true; score: number; source: 'model'; models: number[]; metadata: CheckStatus; watermark: CheckStatus }
+  | { ok: true; score: number; source: 'frames'; parts: TimeRange[]; metadata: CheckStatus }
   | { ok: true; score: 1; source: 'platform'; platform: Platform }
   | { ok: true; score: 1; source: 'metadata'; reason: MetadataReason }
   | { ok: true; score: 1; source: 'synthid'; provider: SynthIdProvider; metadata: CheckStatus }
   | { ok: true; score: 1; source: 'watermark'; scheme: WatermarkScheme; metadata: CheckStatus }
   | { ok: false; error: VerdictError };
+
+export interface FrameScore {
+  score: number | null;
+  wait: number;
+}
 
 export interface FrameStats {
   flagged: number;
@@ -69,6 +77,7 @@ export type BackgroundRequest =
   | { type: 'drop-requests' }
   | { type: 'video-label'; url: string }
   | { type: 'video-frame'; bytes: ArrayBuffer }
+  | { type: 'video-score'; bytes: ArrayBuffer }
   | { type: 'platform-labels'; platform: 'pixiv' | 'commons'; keys: string[]; page: string }
   | { type: 'page-stats'; stats: FrameStats; initial: boolean };
 

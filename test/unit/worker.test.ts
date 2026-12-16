@@ -2,7 +2,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PixelImage } from '../../src/background/preprocess';
 import type { FrameRequest, WorkerCommand, WorkerRequest, WorkerResponse } from '../../src/background/worker';
 
-const classifier = vi.hoisted(() => ({ activeBackend: () => 'wasm', decodeImage: vi.fn(), reencodeAsJpeg: vi.fn(), scoreImage: vi.fn() }));
+const classifier = vi.hoisted(() => ({ activeBackend: () => 'wasm', decodeImage: vi.fn(), reencodeAsJpeg: vi.fn(), scoreImage: vi.fn(), warmUp: vi.fn() }));
 const synthid = vi.hoisted(() => ({ detectSynthId: vi.fn(), searchCroppedSynthId: vi.fn() }));
 const noMark = vi.hoisted(() => () => null);
 const invisible = vi.hoisted(() => ({ detectInvisibleWatermark: vi.fn() }));
@@ -123,13 +123,38 @@ describe('worker', () => {
     expect(classifier.decodeImage).not.toHaveBeenCalled();
   });
 
+  it('scores a video frame without the other checks and reports how long that took, without the time the model needs to load', async () => {
+    const now = vi.spyOn(performance, 'now').mockReturnValue(0);
+    classifier.warmUp.mockImplementationOnce(async () => void now.mockReturnValue(5000));
+    classifier.scoreImage.mockImplementationOnce(async () => {
+      now.mockReturnValue(5200);
+      return { score: 0.98, models: [0.98] };
+    });
+    const id = nextId++;
+    scope.onmessage!({ data: { id, frame: encoded(1280, 720), task: 'score' } });
+    await vi.waitFor(() => expect(answers()).toEqual([{ id, score: 0.98, ms: 200, backend: 'wasm' }]));
+    expect(marks.detectVideoMark).not.toHaveBeenCalled();
+    expect(synthid.detectSynthId).not.toHaveBeenCalled();
+    now.mockRestore();
+  });
+
+  it('answers a video frame without a score when it is too small or the model fails', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    classifier.scoreImage.mockRejectedValueOnce(new Error('broken model'));
+    for (const size of [[16, 16], [1280, 720]] as const) scope.onmessage!({ data: { id: nextId++, frame: encoded(size[0], size[1]), task: 'score' } });
+    await vi.waitFor(() => expect(answers()).toHaveLength(2));
+    expect(answers().map((answer) => 'score' in answer && answer.score)).toEqual([null, null]);
+    expect(logged).toHaveBeenCalledTimes(1);
+    logged.mockRestore();
+  });
+
   it('answers a video frame with the mark it shows, and with none when the check throws', async () => {
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
     marks.detectVideoMark.mockReturnValueOnce('sora-visible').mockImplementationOnce(() => {
       throw new Error('broken check');
     });
     const [marked, broken] = [nextId++, nextId++];
-    for (const id of [marked, broken]) scope.onmessage!({ data: { id, frame: encoded(400, 300) } });
+    for (const id of [marked, broken]) scope.onmessage!({ data: { id, frame: encoded(400, 300), task: 'mark' } });
     await vi.waitFor(() => expect(answers()).toHaveLength(2));
     expect(answers()).toEqual([
       { id: marked, scheme: 'sora-visible', backend: 'wasm' },

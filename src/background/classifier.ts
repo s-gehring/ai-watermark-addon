@@ -130,6 +130,10 @@ function load(): Promise<Runtime> {
   return loading;
 }
 
+export async function warmUp(): Promise<void> {
+  await load();
+}
+
 export function activeBackend(): Backend {
   return active?.backend ?? (wantsGpu() ? 'webgpu' : 'wasm');
 }
