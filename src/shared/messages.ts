@@ -39,7 +39,7 @@ export type WatermarkScheme =
 
 export type ImagePlatform = 'pixiv' | 'deviantart' | 'commons';
 
-export type VideoPlatform = 'youtube' | 'tiktok';
+export type VideoPlatform = 'youtube' | 'tiktok' | 'instagram' | 'facebook';
 
 export type Platform = ImagePlatform | VideoPlatform;
 

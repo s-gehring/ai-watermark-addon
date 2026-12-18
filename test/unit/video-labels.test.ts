@@ -27,6 +27,8 @@ describe('videoPlatformOf', () => {
   it('knows the sites whose AI labels can be read', () => {
     expect(videoPlatformOf('www.youtube.com')).toBe('youtube');
     expect(videoPlatformOf('www.tiktok.com')).toBe('tiktok');
+    expect(videoPlatformOf('www.instagram.com')).toBe('instagram');
+    expect(videoPlatformOf('www.facebook.com')).toBe('facebook');
     expect(videoPlatformOf('youtube.com.example.org')).toBeNull();
   });
 });
@@ -63,5 +65,103 @@ describe('hasAiLabel on TikTok', () => {
     expect(hasAiLabel('tiktok', videoOn({ container: 'article', content: 'aigc-tag' }))).toBe(true);
     expect(hasAiLabel('tiktok', videoOn({ container: 'article' }))).toBe(false);
     expect(hasAiLabel('tiktok', videoOn({ container: 'div', content: 'aigc-tag' }))).toBe(false);
+  });
+});
+
+class FakeElement {
+  parentElement: FakeElement | null = null;
+  readonly children: FakeElement[] = [];
+
+  constructor(
+    readonly tag: string,
+    private readonly text = '',
+    private readonly role = '',
+  ) {}
+
+  get firstElementChild(): FakeElement | null {
+    return this.children[0] ?? null;
+  }
+
+  get textContent(): string {
+    return this.text + this.children.map((child) => child.textContent).join('');
+  }
+
+  append(...children: FakeElement[]): this {
+    for (const child of children) {
+      child.parentElement = this;
+      this.children.push(child);
+    }
+    return this;
+  }
+
+  contains(other: FakeElement): boolean {
+    for (let node: FakeElement | null = other; node; node = node.parentElement) if (node === this) return true;
+    return false;
+  }
+
+  matches(selector: string): boolean {
+    return selector.split(', ').some((part) => part === this.tag || (part === '[role="article"]' && this.role === 'article'));
+  }
+
+  closest(selector: string): FakeElement | null {
+    for (let node: FakeElement | null = this; node; node = node.parentElement) if (node.matches(selector)) return node;
+    return null;
+  }
+
+  querySelectorAll(selector: string): FakeElement[] {
+    const found: FakeElement[] = [];
+    const walk = (node: FakeElement) => node.children.forEach((child) => (child.matches(selector) && found.push(child), walk(child)));
+    walk(this);
+    return found;
+  }
+}
+
+const el = (tag: string, ...children: FakeElement[]) => new FakeElement(tag).append(...children);
+const text = (content: string) => new FakeElement('span', content);
+const label = (content = 'KI-Inhalte') => el('span', text(content));
+
+async function metaPage(body: FakeElement, data = '') {
+  vi.resetModules();
+  vi.stubGlobal('document', { scripts: [{ src: '', textContent: data }], querySelectorAll: (selector: string) => body.querySelectorAll(selector) });
+  return (await import('../../src/content/video-labels')).hasAiLabel;
+}
+
+const asElement = (node: FakeElement) => node as unknown as Element;
+
+describe('hasAiLabel on Instagram and Facebook', () => {
+  it('reads the label next to the video of a reel page', async () => {
+    const video = el('video');
+    const hasLabel = await metaPage(el('body', el('main', el('div', video), el('header', el('div', label(), text('Original-Audio'))))));
+    expect(hasLabel('instagram', asElement(video))).toBe(true);
+  });
+
+  it('knows the label in other languages and with a non-breaking space', async () => {
+    for (const content of ['AI content', 'Contenu\u00a0IA', 'AIコンテンツ']) {
+      const video = el('video');
+      const hasLabel = await metaPage(el('body', el('div', video), label(content)));
+      expect(hasLabel('facebook', asElement(video))).toBe(true);
+    }
+  });
+
+  it('learns the label of further languages from the data in the page', async () => {
+    const video = el('video');
+    const body = el('body', el('div', video), label('Contingut d’IA'));
+    expect((await metaPage(body))('instagram', asElement(video))).toBe(false);
+    expect((await metaPage(body, '{"ai_label_info":{"attribution_label_text":"Contingut d\\u2019IA"}}'))('instagram', asElement(video))).toBe(true);
+  });
+
+  it('takes the label only from the post of the video', async () => {
+    const [first, second] = [el('video'), el('video')];
+    const feed = await metaPage(el('body', el('main', el('article', first), el('article', el('img'), label('AI content')))));
+    expect(feed('instagram', asElement(first))).toBe(false);
+    const reels = await metaPage(el('body', el('div', el('div', first, text('a')), el('div', second, label()))));
+    expect(reels('instagram', asElement(first))).toBe(false);
+    expect(reels('instagram', asElement(second))).toBe(true);
+  });
+
+  it('ignores the words inside a longer caption', async () => {
+    const video = el('video');
+    const hasLabel = await metaPage(el('body', el('div', video), el('span', text('KI-Inhalte made by me'))));
+    expect(hasLabel('instagram', asElement(video))).toBe(false);
   });
 });
