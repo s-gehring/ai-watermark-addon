@@ -134,6 +134,7 @@ Measured with a script over the 4,906 images of the model measurement and the 2,
 - **Traffic:** 1 or 2 requests and 64 to 71 KB per file.
 - **YouTube:** 11 of the 24 first search results for AI videos carry YouTube's label.
 - **TikTok:** 8 of 17 videos that a dataset lists as AI-labeled show the label on their page.
+- **Instagram:** checked logged out in Chrome with the built add-on (2026-12-18): a reel with the label got the badge in German, English and Japanese, two reels without it did not. On Facebook the logged-out reel page shows no label, and the logged-in view is not checked.
 - **Sora logo:** found in 17 of 24 YouTube videos from searches for Sora videos (20 frames per video, read in Chrome as the add-on reads them). Of the other 7, one shows the logo too briefly, in 6 no logo was seen in a look at one frame each. No hit in 44 other YouTube videos (vlogs, football, nature, news, cooking, travel; 772 frames) and in 3,818 real images, where the highest score was 0.63; a hit needs 0.7 in two frames. The search takes about 0.1 s per frame.
 - **Checked on real pages** (Chrome with the built add-on, 2026-12-12): a labeled YouTube video, a labeled Short and a labeled TikTok video got the badge. The videos opened after them, a video with only the dubbing notice and an unlabeled TikTok video did not.
 - **AI score:** measured on YouTube videos, read in Chrome, with the running value over up to eight frames and the warning from 90 %. The calibration and the limit were picked on these videos. The real videos were published before 2022.
