@@ -468,6 +468,8 @@ const PLATFORM_NAMES: Record<Platform, string> = {
   commons: 'Commons',
   youtube: 'YouTube',
   tiktok: 'TikTok',
+  instagram: 'Instagram',
+  facebook: 'Facebook',
 };
 
 const SCHEME_NAMES: Record<WatermarkScheme, string> = {
