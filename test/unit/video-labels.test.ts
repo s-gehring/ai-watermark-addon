@@ -1,5 +1,6 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { hasAiLabel, videoPlatformOf } from '../../src/content/video-labels';
+import { LABELLED_ATTRIBUTE } from '../../src/content/youtube-notice';
 
 const AI_NOTICE = 'answer/15447836';
 
@@ -20,6 +21,8 @@ function videoOn({ container, content = '', shown, ad = false }: Page): Element 
 }
 
 const open = (url: string) => vi.stubGlobal('location', new URL(url));
+const labelledInPageData = (ids: string) =>
+  vi.stubGlobal('document', { documentElement: { getAttribute: (name: string) => (name === LABELLED_ATTRIBUTE ? ids || null : null) } });
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -36,6 +39,8 @@ describe('videoPlatformOf', () => {
 describe('hasAiLabel on YouTube', () => {
   const watch = { container: 'ytd-watch-flexy', content: `https://support.google.com/youtube/${AI_NOTICE}?hl=de`, shown: '0NrnG_bnrGY' };
 
+  beforeEach(() => labelledInPageData(''));
+
   it('finds the AI notice of a watch page and of a short', () => {
     open('https://www.youtube.com/watch?v=0NrnG_bnrGY');
     expect(hasAiLabel('youtube', videoOn(watch))).toBe(true);
@@ -51,6 +56,20 @@ describe('hasAiLabel on YouTube', () => {
   it('ignores the notice of the previous video while the next one loads', () => {
     open('https://www.youtube.com/watch?v=Asn83vtHXyg');
     expect(hasAiLabel('youtube', videoOn(watch))).toBe(false);
+  });
+
+  it('finds the notice in the page data when the page does not draw it', () => {
+    open('https://www.youtube.com/watch?v=0NrnG_bnrGY');
+    labelledInPageData('Asn83vtHXyg 0NrnG_bnrGY');
+    expect(hasAiLabel('youtube', videoOn({ ...watch, content: '' }))).toBe(true);
+    labelledInPageData('Asn83vtHXyg');
+    expect(hasAiLabel('youtube', videoOn({ ...watch, content: '' }))).toBe(false);
+  });
+
+  it('does not take the page data of the previous video for the next one', () => {
+    open('https://www.youtube.com/watch?v=Asn83vtHXyg');
+    labelledInPageData('0NrnG_bnrGY');
+    expect(hasAiLabel('youtube', videoOn({ ...watch, content: '' }))).toBe(false);
   });
 
   it('ignores ads and players outside the page of the video', () => {

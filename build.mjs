@@ -115,6 +115,14 @@ async function buildTarget(name) {
       format: 'iife',
       outdir: out,
     },
+    // runs in the page's own context, where the extension's API does not exist
+    {
+      ...common,
+      inject: [],
+      entryPoints: { 'youtube-page': 'src/content/youtube-page.ts' },
+      format: 'iife',
+      outdir: out,
+    },
   ];
 
   const manifest = target.manifest(JSON.parse(await readFile(join(root, 'src', 'manifest.json'), 'utf8')));
