@@ -166,14 +166,14 @@ async function modelLogit(runtime: Runtime, index: number, input: Float32Array):
   return aiLogit(output[session.outputNames[0]].data as Float32Array, model.output as OutputSpec, id2label);
 }
 
-async function scoreWith(runtime: Runtime, image: PixelImage): Promise<{ score: number; models: number[] }> {
+async function scoreWith(runtime: Runtime, image: PixelImage, extra: boolean): Promise<{ score: number; models: number[] }> {
   const logits: number[] = [];
   for (const [i, model] of config.models.entries()) {
     logits.push(await modelLogit(runtime, i, toModelInput(image, model.input as InputSpec)));
   }
   const { cascade } = config;
   const score = calibratedProbability(logits, config.calibration);
-  if (config.models.length === 1 && score >= cascade.band[0] && score < cascade.band[1]) {
+  if (extra && config.models.length === 1 && score >= cascade.band[0] && score < cascade.band[1]) {
     const [model] = config.models;
     for (const input of extraViews(image, model.input as InputSpec, cascade.shortestEdges)) {
       logits[0] = Math.max(logits[0], await modelLogit(runtime, 0, input));
@@ -182,13 +182,17 @@ async function scoreWith(runtime: Runtime, image: PixelImage): Promise<{ score: 
   return { score: calibratedProbability(logits, config.calibration), models: modelProbabilities(logits, config.calibration) };
 }
 
-export async function scoreImage(image: PixelImage): Promise<{ score: number; models: number[] }> {
+/**
+ * Scores an image. Unclear scores get extra views at other sizes, unless extraViews is false: video frames skip them,
+ * because on videos they did not separate better and cost about as much again.
+ */
+export async function scoreImage(image: PixelImage, { extraViews = true } = {}): Promise<{ score: number; models: number[] }> {
   const runtime = await load();
   try {
-    return await scoreWith(runtime, image);
+    return await scoreWith(runtime, image, extraViews);
   } catch (error) {
     if (runtime.backend !== 'webgpu') throw error;
     abandonGpu(runtime, error);
-    return scoreWith(await load(), image);
+    return scoreWith(await load(), image, extraViews);
   }
 }

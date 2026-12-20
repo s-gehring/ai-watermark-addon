@@ -222,3 +222,17 @@ describe('fallback while running', () => {
   });
 });
 
+
+describe('extra views', () => {
+  const unclear = (Math.log(0.7 / 0.3) - config.calibration.bias) / config.calibration.weights[0];
+
+  it('looks at an unclear image again at other sizes, but not when asked to skip that', async () => {
+    wasm = fakes.current.wasm = fakeOrt(unclear);
+    await setup({ platform: 'Linux x86_64' });
+    await classifier.scoreImage(image);
+    const withViews = wasm.runs;
+    expect(withViews).toBeGreaterThan(1);
+    await classifier.scoreImage(image, { extraViews: false });
+    expect(wasm.runs - withViews).toBe(1);
+  });
+});
