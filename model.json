@@ -36,8 +36,7 @@
     "weight": 0.491,
     "bias": -0.834,
     "shrinkage": 0.4,
-    "threshold": 0.9,
-    "keepFrom": 0.85
+    "threshold": 0.9
   },
   "threshold": 0.95,
   "possibleThreshold": 0.8

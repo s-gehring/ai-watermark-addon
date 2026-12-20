@@ -9,24 +9,33 @@ const TICK_MS = 500;
 const FAST_INTERVAL_MS = 1000;
 const INTERVAL_MS: Record<VideoCheck, number> = { off: Infinity, economical: 3000, thorough: 1000 };
 const NEARBY_S = 30;
+const NOW_FRAMES = 4;
+const NOW_S = 15;
+const HALF_GAP_S = 1.5;
 const SHORT_SIDE = 720;
 
 interface Frame {
   at: number;
   logit: number;
+  /** Once a frame had a warning it keeps it, so that a part with a warning stays in the list and in the share. */
+  warned?: boolean;
 }
 
 interface Watched {
   key: string;
   frames: Frame[];
+  warnings: Pick<VideoValue, 'share' | 'parts'>;
   value: VideoValue | null;
   shown: string;
   unreadable: boolean;
 }
 
 export interface VideoValue {
-  score: number;
-  suspicious: boolean;
+  /** AI probability around the current position, from the nearest few frames; null without frames near it. */
+  now: number | null;
+  /** Share of the watched time with a warning. */
+  share: number;
+  /** Watched parts with a warning. */
   parts: TimeRange[];
 }
 
@@ -47,7 +56,7 @@ export class VideoScores {
 
   watch(video: HTMLVideoElement, key: string): void {
     let watched = this.known.get(video);
-    if (watched?.key !== key) this.known.set(video, (watched = { key, frames: [], value: null, shown: '', unreadable: false }));
+    if (watched?.key !== key) this.known.set(video, (watched = { key, frames: [], warnings: { share: 0, parts: [] }, value: null, shown: '', unreadable: false }));
     watched.shown = '';
     if (watched.unreadable) return;
     this.active.set(video, watched);
@@ -81,7 +90,7 @@ export class VideoScores {
       if (mayGetSharper && !watched.value) this.show(video, watched, 'pending');
       return;
     }
-    const interval = nearest(watched.frames, currentTime).length < config.frames ? FAST_INTERVAL_MS : INTERVAL_MS[this.level];
+    const interval = around(watched.frames, currentTime, config.frames, NEARBY_S).length < config.frames ? FAST_INTERVAL_MS : INTERVAL_MS[this.level];
     const alreadyScored = watched.frames.some(({ at }) => Math.abs(at - currentTime) * 1000 < interval / 2);
     const now = performance.now();
     if (!alreadyScored && now >= this.blockedUntil && now - this.lastCheck >= interval) void this.check(video, watched);
@@ -104,7 +113,8 @@ export class VideoScores {
       const { score, wait } = await this.score(bytes);
       this.blockedUntil = performance.now() + wait;
       if (score === null) return;
-      watched.frames.push({ at, logit: modelLogit(score) });
+      insert(watched.frames, { at, logit: modelLogit(score) });
+      watched.warnings = warningsOf(watched.frames);
       if (this.active.get(video) === watched) this.update(video, watched);
     } finally {
       this.checking = false;
@@ -112,44 +122,84 @@ export class VideoScores {
   }
 
   private update(video: HTMLVideoElement, watched: Watched): void {
-    const frames = nearest(watched.frames, video.currentTime);
-    if (frames.length) watched.value = valueOf(frames, watched.value);
-    if (watched.value) this.show(video, watched, watched.value);
+    if (!watched.frames.length) return;
+    const near = around(watched.frames, video.currentTime, NOW_FRAMES, NOW_S);
+    watched.value = { now: near.length ? valueOf(near) : null, ...watched.warnings };
+    this.show(video, watched, watched.value);
   }
 
   private show(video: HTMLVideoElement, watched: Watched, value: VideoValue | 'pending' | null): void {
-    const shown = JSON.stringify(value && value !== 'pending' ? { ...value, score: Math.round(value.score * 100) } : value);
+    const percent = (score: number | null) => (score === null ? null : Math.round(score * 100));
+    const shown = JSON.stringify(value && value !== 'pending' ? { ...value, now: percent(value.now), share: percent(value.share) } : value);
     if (shown === watched.shown) return;
     watched.shown = shown;
     this.onChange(video, watched.key, value);
   }
 }
 
-function nearest(frames: Frame[], position: number): Frame[] {
-  return frames
-    .filter(({ at }) => Math.abs(at - position) <= NEARBY_S)
-    .sort((a, b) => Math.abs(a.at - position) - Math.abs(b.at - position))
-    .slice(0, config.frames);
+/** Inserts a frame into frames sorted by time. */
+function insert(frames: Frame[], frame: Frame): void {
+  frames.splice(firstFrom(frames, frame.at), 0, frame);
 }
 
-function valueOf(frames: Frame[], previous: VideoValue | null): VideoValue {
-  const certainty = frames.length / (frames.length + config.shrinkage);
-  const score = sigmoid((config.weight * median(frames.map(({ logit }) => logit)) + config.bias) * certainty);
-  const threshold = previous?.suspicious ? config.keepFrom : config.threshold;
-  const suspicious = frames.length >= config.minFrames && score >= threshold;
-  const parts = previous?.parts ?? [];
-  const times = frames.map(({ at }) => at);
-  return { score, suspicious, parts: suspicious ? withPart(parts, [Math.min(...times), Math.max(...times)]) : parts };
-}
-
-function withPart(parts: TimeRange[], part: TimeRange): TimeRange[] {
-  const merged: TimeRange[] = [];
-  for (const [from, to] of [...parts, part].sort((a, b) => a[0] - b[0])) {
-    const last = merged.at(-1);
-    if (last && from <= last[1]) last[1] = Math.max(last[1], to);
-    else merged.push([from, to]);
+function firstFrom(frames: Frame[], position: number): number {
+  let low = 0;
+  let high = frames.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (frames[middle].at < position) low = middle + 1;
+    else high = middle;
   }
-  return merged;
+  return low;
+}
+
+/** Up to count frames nearest to position and at most within seconds away, from frames sorted by time. */
+function around(frames: Frame[], position: number, count: number, within: number): Frame[] {
+  const found: Frame[] = [];
+  let after = firstFrom(frames, position);
+  let before = after - 1;
+  while (found.length < count) {
+    const early = before >= 0 ? position - frames[before].at : Infinity;
+    const late = after < frames.length ? frames[after].at - position : Infinity;
+    if (Math.min(early, late) > within) break;
+    found.push(early <= late ? frames[before--] : frames[after++]);
+  }
+  return found;
+}
+
+function valueOf(frames: Frame[]): number {
+  const certainty = frames.length / (frames.length + config.shrinkage);
+  return sigmoid((config.weight * median(frames.map(({ logit }) => logit)) + config.bias) * certainty);
+}
+
+/**
+ * A frame gets a warning once at least minFrames of the frames around it give a value from the threshold on. Each frame
+ * stands for the time up to halfway to its neighbours, at most HALF_GAP_S on each side, so that dense checks after a
+ * jump do not weigh more than the sparse ones while the video plays on.
+ */
+function warningsOf(frames: Frame[]): Pick<VideoValue, 'share' | 'parts'> {
+  let watched = 0;
+  let warned = 0;
+  const parts: TimeRange[] = [];
+  frames.forEach((frame, index) => {
+    const { at } = frame;
+    const previous = index > 0 ? (at - frames[index - 1].at) / 2 : Infinity;
+    const next = index < frames.length - 1 ? (frames[index + 1].at - at) / 2 : Infinity;
+    const from = at - Math.min(previous === Infinity ? next : previous, HALF_GAP_S);
+    const to = at + Math.min(next === Infinity ? previous : next, HALF_GAP_S);
+    const span = to - from;
+    watched += span;
+    if (!frame.warned) {
+      const near = around(frames, at, config.frames, NEARBY_S);
+      frame.warned = near.length >= config.minFrames && valueOf(near) >= config.threshold;
+    }
+    if (!frame.warned) return;
+    warned += span;
+    const last = parts.at(-1);
+    if (last && from <= last[1]) last[1] = Math.max(last[1], to);
+    else parts.push([Math.max(0, from), to]);
+  });
+  return { share: watched ? warned / watched : 0, parts };
 }
 
 function modelLogit(score: number): number {
