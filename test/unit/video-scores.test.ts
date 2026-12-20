@@ -127,6 +127,33 @@ describe('VideoScores', () => {
     expect(values().at(-1)!.now).toBeLessThan(0.5);
   });
 
+  it('keeps a value per scored frame for the chart and follows the position in chart steps', async () => {
+    const { scores, values, play, add } = setup((at) => (at < 20 ? 0.995 : 0.05));
+    const video = add();
+    Object.assign(video, { duration: 240 });
+    scores.watch(video, 'a');
+    await play(40);
+    const { series, position, duration } = values().at(-1)!;
+    expect(duration).toBe(240);
+    expect(position % 2).toBe(0);
+    expect(Math.abs(position - video.currentTime)).toBeLessThanOrEqual(1);
+    expect(series.map(([at]) => at)).toEqual([...series.map(([at]) => at)].sort((a, b) => a - b));
+    expect(series.find(([at]) => at < 10)![1]).toBeGreaterThan(0.9);
+    expect(series.at(-1)![1]).toBeLessThan(0.3);
+  });
+
+  it('calls a video AI throughout only when most of at least a minute has a warning', async () => {
+    const { scores, values, play, add } = setup(() => 0.995);
+    const video = add();
+    Object.assign(video, { duration: 600 });
+    scores.watch(video, 'a');
+    await play(30);
+    expect(values().at(-1)).toMatchObject({ throughout: false });
+    expect(values().at(-1)!.share).toBeGreaterThan(0.8);
+    await play(40);
+    expect(values().at(-1)).toMatchObject({ throughout: true });
+  });
+
   it('stops scoring a short video once its loop is covered', async () => {
     const { scores, score, play, add } = setup(() => 0.99);
     const video = add();
@@ -216,7 +243,8 @@ describe('VideoScores', () => {
     expect(values()).toHaveLength(1);
     video.videoHeight = 144;
     await play(10);
-    expect(onChange).toHaveBeenCalledTimes(2);
+    expect(score).toHaveBeenCalledTimes(1);
+    expect(onChange.mock.calls.slice(1).every(([, , value]) => value && value !== 'pending')).toBe(true);
   });
 
   it('leaves a file that is too small alone', async () => {

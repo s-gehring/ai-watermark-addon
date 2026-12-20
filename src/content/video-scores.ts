@@ -13,6 +13,9 @@ const NOW_FRAMES = 4;
 const NOW_S = 15;
 const HALF_GAP_S = 1.5;
 const SHORT_SIDE = 720;
+const CHART_STEPS = 120;
+const THROUGHOUT_SHARE = 0.8;
+const THROUGHOUT_S = 60;
 
 interface Frame {
   at: number;
@@ -24,7 +27,7 @@ interface Frame {
 interface Watched {
   key: string;
   frames: Frame[];
-  warnings: Pick<VideoValue, 'share' | 'parts'>;
+  summary: Summary;
   value: VideoValue | null;
   shown: string;
   unreadable: boolean;
@@ -37,7 +40,16 @@ export interface VideoValue {
   share: number;
   /** Watched parts with a warning. */
   parts: TimeRange[];
+  /** Most of the watched time has a warning, over at least a minute or most of a shorter video. */
+  throughout: boolean;
+  /** The value around each scored frame, as [time, value], sorted by time. */
+  series: [number, number][];
+  /** Current position and length of the video in seconds, rounded to a chart step. */
+  position: number;
+  duration: number;
 }
+
+type Summary = Pick<VideoValue, 'share' | 'parts' | 'series'> & { seconds: number };
 
 export class VideoScores {
   private readonly active = new Map<HTMLVideoElement, Watched>();
@@ -56,7 +68,7 @@ export class VideoScores {
 
   watch(video: HTMLVideoElement, key: string): void {
     let watched = this.known.get(video);
-    if (watched?.key !== key) this.known.set(video, (watched = { key, frames: [], warnings: { share: 0, parts: [] }, value: null, shown: '', unreadable: false }));
+    if (watched?.key !== key) this.known.set(video, (watched = { key, frames: [], summary: { share: 0, parts: [], series: [], seconds: 0 }, value: null, shown: '', unreadable: false }));
     watched.shown = '';
     if (watched.unreadable) return;
     this.active.set(video, watched);
@@ -115,7 +127,7 @@ export class VideoScores {
       this.blockedUntil = performance.now() + wait;
       if (score === null) return;
       insert(watched.frames, { at, logit: modelLogit(score) });
-      watched.warnings = warningsOf(watched.frames);
+      watched.summary = summaryOf(watched.frames);
       if (this.active.get(video) === watched) this.update(video, watched);
     } finally {
       this.checking = false;
@@ -123,15 +135,24 @@ export class VideoScores {
   }
 
   private update(video: HTMLVideoElement, watched: Watched): void {
-    if (!watched.frames.length) return;
-    const near = around(watched.frames, video.currentTime, NOW_FRAMES, NOW_S);
-    watched.value = { now: near.length ? valueOf(near) : null, ...watched.warnings };
+    const { frames } = watched;
+    const { seconds, ...summary } = watched.summary;
+    if (!frames.length) return;
+    const { currentTime } = video;
+    const near = around(frames, currentTime, NOW_FRAMES, NOW_S);
+    const duration = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : Math.max(currentTime, frames.at(-1)!.at);
+    const step = Math.max(1, duration / CHART_STEPS);
+    const throughout = summary.share >= THROUGHOUT_SHARE && seconds >= Math.min(THROUGHOUT_S, THROUGHOUT_SHARE * duration);
+    watched.value = { now: near.length ? valueOf(near) : null, ...summary, throughout, position: Math.round(currentTime / step) * step, duration };
     this.show(video, watched, watched.value);
   }
 
   private show(video: HTMLVideoElement, watched: Watched, value: VideoValue | 'pending' | null): void {
     const percent = (score: number | null) => (score === null ? null : Math.round(score * 100));
-    const shown = JSON.stringify(value && value !== 'pending' ? { ...value, now: percent(value.now), share: percent(value.share) } : value);
+    const shown =
+      value && value !== 'pending'
+        ? [value.series.length, percent(value.now), percent(value.share), value.parts.length, value.throughout, value.position, Math.round(value.duration)].join()
+        : String(value);
     if (shown === watched.shown) return;
     watched.shown = shown;
     this.onChange(video, watched.key, value);
@@ -176,12 +197,14 @@ function valueOf(frames: Frame[]): number {
 /**
  * A frame gets a warning once at least minFrames of the frames around it give a value from the threshold on. Each frame
  * stands for the time up to halfway to its neighbours, at most HALF_GAP_S on each side, so that dense checks after a
- * jump do not weigh more than the sparse ones while the video plays on.
+ * jump do not weigh more than the sparse ones while the video plays on. The series holds the value that the current
+ * position had at each frame.
  */
-function warningsOf(frames: Frame[]): Pick<VideoValue, 'share' | 'parts'> {
+function summaryOf(frames: Frame[]): Summary {
   let watched = 0;
   let warned = 0;
   const parts: TimeRange[] = [];
+  const series: [number, number][] = frames.map(({ at }) => [at, valueOf(around(frames, at, NOW_FRAMES, NOW_S))]);
   frames.forEach((frame, index) => {
     const { at } = frame;
     const previous = index > 0 ? (at - frames[index - 1].at) / 2 : Infinity;
@@ -200,7 +223,7 @@ function warningsOf(frames: Frame[]): Pick<VideoValue, 'share' | 'parts'> {
     if (last && from <= last[1]) last[1] = Math.max(last[1], to);
     else parts.push([Math.max(0, from), to]);
   });
-  return { share: watched ? warned / watched : 0, parts };
+  return { share: watched ? warned / watched : 0, parts, series, seconds: watched };
 }
 
 function modelLogit(score: number): number {

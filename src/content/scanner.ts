@@ -267,9 +267,9 @@ export class Scanner {
     } else if (value === 'pending') {
       this.layer.set(video, { kind: 'pending' });
     } else {
-      const { now, share, parts } = value;
-      const verdict = { ok: true, source: 'frames', score: share, now, parts, metadata: this.videoMetadata(key) } as const;
-      this.layer.set(video, { kind: parts.length ? 'possible' : 'clean', verdict });
+      const { share, ...rest } = value;
+      const verdict = { ok: true, source: 'frames', score: share, ...rest, metadata: this.videoMetadata(key) } as const;
+      this.layer.set(video, { kind: value.parts.length ? 'possible' : 'clean', verdict });
     }
   }
 

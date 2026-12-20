@@ -51,8 +51,20 @@ export type VerdictError = 'fetch' | 'decode' | 'model' | 'unsupported' | 'cance
 
 export type Verdict =
   | { ok: true; score: number; source: 'model'; models: number[]; metadata: CheckStatus; watermark: CheckStatus }
-  // frames: score is the share of the watched time with a warning, now the value around the current position
-  | { ok: true; score: number; source: 'frames'; now: number | null; parts: TimeRange[]; metadata: CheckStatus }
+  // frames: score is the share of the watched time with a warning, now the value around the current position, series
+  // that value at each scored frame as [time, value]; position and duration in seconds
+  | {
+      ok: true;
+      score: number;
+      source: 'frames';
+      now: number | null;
+      parts: TimeRange[];
+      throughout: boolean;
+      series: [number, number][];
+      position: number;
+      duration: number;
+      metadata: CheckStatus;
+    }
   | { ok: true; score: 1; source: 'platform'; platform: Platform }
   | { ok: true; score: 1; source: 'metadata'; reason: MetadataReason }
   | { ok: true; score: 1; source: 'synthid'; provider: SynthIdProvider; metadata: CheckStatus }
