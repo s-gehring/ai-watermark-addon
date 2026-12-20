@@ -46,13 +46,16 @@ const STYLE = `
 .badge.video.live.clean, .badge.video.live.pending { background: rgba(24, 24, 27, 0.7); }
 .badge.video.live.quiet { max-width: 160px; height: 16px; padding: 0 6px; border-radius: 0 0 7px 7px; color: #fff; font-size: 10px; opacity: 0.75; }
 .badge.video.live.possible { background: rgba(91, 33, 182, 0.85); color: #fff; }
+.gauge { position: relative; flex: none; width: 24px; height: 4px; margin-left: 2px; border-radius: 2px; background: rgba(255, 255, 255, 0.3); overflow: hidden; }
+.gauge > span { position: absolute; top: 0; bottom: 0; left: 0; border-radius: 2px; background: #fff; transition: width 0.4s; }
+.badge.video.live.quiet .gauge { width: 20px; height: 3px; }
 .spinner {
   width: 10px; height: 10px; border-radius: 50%;
   border: 2px solid rgba(255, 255, 255, 0.3); border-top-color: #fff;
   animation: spin 0.9s linear infinite;
 }
 @keyframes spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .badge.video { transition: none; } .spinner { animation: none; border-color: #fff; opacity: 0.7; } }
+@media (prefers-reduced-motion: reduce) { .badge.video, .gauge > span { transition: none; } .spinner { animation: none; border-color: #fff; opacity: 0.7; } }
 .details {
   position: absolute; top: 0; left: 0;
   box-sizing: border-box; width: 300px; max-width: calc(100vw - ${2 * MARGIN}px);
@@ -412,10 +415,10 @@ function render(badge: Badge, options: DisplayOptions): void {
       node.replaceChildren(aiLabel(state.verdict, options.showScore));
       break;
     case 'possible':
-      node.replaceChildren(aiLabel(state.verdict, options.showScore, 'AI?'));
+      node.replaceChildren(aiLabel(state.verdict, options.showScore, 'AI?'), ...gauge(state.verdict, options));
       break;
     case 'clean':
-      node.replaceChildren(state.verdict.source === 'frames' && options.showScore ? aiLabel(state.verdict, true) : checkMark());
+      node.replaceChildren(state.verdict.source === 'frames' && options.showScore ? aiLabel(state.verdict, true) : checkMark(), ...gauge(state.verdict, options));
       break;
     case 'pending': {
       const spinner = document.createElement('span');
@@ -427,6 +430,17 @@ function render(badge: Badge, options: DisplayOptions): void {
       node.replaceChildren('?');
       break;
   }
+}
+
+/** A bar for the AI probability around the current position of a video. */
+function gauge(verdict: OkVerdict, options: DisplayOptions): HTMLElement[] {
+  if (verdict.source !== 'frames' || verdict.now === null || !options.showScore) return [];
+  const bar = document.createElement('span');
+  bar.className = 'gauge';
+  const fill = document.createElement('span');
+  fill.style.width = `${Math.round(verdict.now * 100)}%`;
+  bar.append(fill);
+  return [bar];
 }
 
 function checkMark(): SVGElement {
@@ -552,6 +566,7 @@ function checkList({ kind, verdict }: ScoredState, options: DisplayOptions): HTM
   if (verdict.source === 'frames') {
     const note = text('div', 'note', message('detailsVideoNote', [percent(model.video.threshold)]));
     if (verdict.parts.length) note.append(text('div', '', message('detailsVideoParts', [verdict.parts.map(timeRange).join(', ')])));
+    if (verdict.now !== null) note.append(text('div', '', message('detailsVideoNow', [`${Math.round(verdict.now * 100)} %`])));
     const list = text('ul', 'checks');
     const value = row(message('detailsModels'), kind === 'possible' ? 'maybe' : 'off', `${Math.round(verdict.score * 100)} %`, note);
     list.append(metadata, row(message('detailsWatermark'), 'off', message('detailsSkipped')), value);
