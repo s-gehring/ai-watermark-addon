@@ -11,6 +11,30 @@ const section = (article: string) => ({
     },
   },
 });
+// the other layout: a row of the video details whose label opens a sheet with the notice
+const detailsRow = (article: string) => ({
+  itemSectionRenderer: {
+    contents: [{ linearLayoutViewModel: { items: [
+      { sectionHeaderViewModel: { headline: { content: 'Video details' } } },
+      { listViewModel: { listItems: [
+        { listItemViewModel: { title: { content: 'Date' }, trailingLabel: { content: 'Sep 10, 2026' } } },
+        { listItemViewModel: {
+          title: { content: 'How was this content made?' },
+          trailingLabel: {
+            content: 'Made with AI',
+            commandRuns: [{ onTap: { innertubeCommand: { showSheetCommand: { panelLoadingStrategy: { inlineContent: { sheetViewModel: { content: { linearLayoutViewModel: { items: [
+              { listItemViewModel: { title: { content: 'Made with AI' } } },
+              { basicContentViewModel: { paragraphs: [{ text: {
+                content: 'Sounds or visuals were altered or fully generated with AI. Learn more',
+                commandRuns: [{ onTap: { innertubeCommand: { urlEndpoint: { url: `//support.google.com/youtube/answer/${article}?hl=en` } } } }],
+              } }] } },
+            ] } } } } } } } } }],
+          },
+        } },
+      ] } },
+    ] } }],
+  },
+});
 const watchPage = (...items: object[]) => ({
   contents: {
     twoColumnWatchNextResults: { results: {} },
@@ -23,6 +47,11 @@ const watchPage = (...items: object[]) => ({
 describe('hasAiNotice', () => {
   it('finds the notice on altered or synthetic content in the page data', () => {
     expect(hasAiNotice(watchPage(section('15447836')))).toBe(true);
+  });
+
+  it('finds the notice in the video details layout', () => {
+    expect(hasAiNotice(watchPage(detailsRow('15447836')))).toBe(true);
+    expect(hasAiNotice(watchPage(detailsRow('15569972')))).toBe(false);
   });
 
   it('does not count other sections or other help articles', () => {
