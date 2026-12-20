@@ -199,7 +199,7 @@ async function scoreFrame({ id, frame }: FrameRequest): Promise<void> {
     await warmUp();
     const started = performance.now();
     const image = await decode(frame);
-    if (image && isScorable(image)) score = (await scoreImage(image)).score;
+    if (image && isScorable(image)) score = (await scoreImage(image, { extraViews: false })).score;
     ms = performance.now() - started;
   } catch (error) {
     console.error('[ai-watermark] frame score failed', error);

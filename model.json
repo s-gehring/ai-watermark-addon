@@ -30,14 +30,13 @@
     "shortestEdges": [576, 768]
   },
   "video": {
-    "frames": 8,
     "minFrames": 4,
     "minShortSide": 360,
     "weight": 0.491,
     "bias": -0.834,
     "shrinkage": 0.4,
     "threshold": 0.9,
-    "keepFrom": 0.85
+    "aiFrom": 0.97
   },
   "threshold": 0.95,
   "possibleThreshold": 0.8

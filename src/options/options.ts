@@ -17,7 +17,7 @@ function render(settings: Settings): void {
   field<HTMLInputElement>('minSize').value = String(settings.minSize);
   field<HTMLInputElement>('threshold').value = String(Math.round(settings.threshold * 100));
   showThreshold(Math.round(settings.threshold * 100));
-  for (const key of ['checkMetadata', 'checkWatermark', 'checkPlatform', 'includeBackgrounds', 'showPossible', 'showScore', 'showChecked'] as const) {
+  for (const key of ['checkMetadata', 'checkWatermark', 'checkPlatform', 'includeBackgrounds', 'showPossible', 'showScore', 'showVideoChart', 'showChecked'] as const) {
     field<HTMLInputElement>(key).checked = settings[key];
   }
   field<HTMLSelectElement>('videoCheck').value = settings.videoCheck;
@@ -35,6 +35,7 @@ async function save(): Promise<void> {
     includeBackgrounds: field<HTMLInputElement>('includeBackgrounds').checked,
     showPossible: field<HTMLInputElement>('showPossible').checked,
     showScore: field<HTMLInputElement>('showScore').checked,
+    showVideoChart: field<HTMLInputElement>('showVideoChart').checked,
     showChecked: field<HTMLInputElement>('showChecked').checked,
     disabledHosts: field<HTMLTextAreaElement>('disabledHosts').value.split(/\s+/).filter(Boolean),
   });

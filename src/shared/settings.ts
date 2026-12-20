@@ -14,6 +14,7 @@ export interface Settings {
   videoCheck: VideoCheck;
   includeBackgrounds: boolean;
   showScore: boolean;
+  showVideoChart: boolean;
   showChecked: boolean;
   showPossible: boolean;
   disabledHosts: string[];
@@ -29,6 +30,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   videoCheck: 'economical',
   includeBackgrounds: true,
   showScore: true,
+  showVideoChart: true,
   showChecked: true,
   showPossible: false,
   disabledHosts: [],
@@ -40,7 +42,7 @@ const clamp = (value: number, min: number, max: number) => Math.min(max, Math.ma
 
 export function normalizeSettings(raw: unknown): Settings {
   const input = (raw && typeof raw === 'object' ? raw : {}) as Partial<Record<keyof Settings, unknown>>;
-  const bool = (key: 'enabled' | 'checkMetadata' | 'checkWatermark' | 'checkPlatform' | 'includeBackgrounds' | 'showScore' | 'showChecked' | 'showPossible') =>
+  const bool = (key: 'enabled' | 'checkMetadata' | 'checkWatermark' | 'checkPlatform' | 'includeBackgrounds' | 'showScore' | 'showVideoChart' | 'showChecked' | 'showPossible') =>
     typeof input[key] === 'boolean' ? (input[key] as boolean) : DEFAULT_SETTINGS[key];
   const num = (key: 'minSize' | 'threshold', min: number, max: number) => {
     const value = Number(input[key]);
@@ -59,6 +61,7 @@ export function normalizeSettings(raw: unknown): Settings {
     videoCheck: VIDEO_CHECKS.find((level) => level === input.videoCheck) ?? DEFAULT_SETTINGS.videoCheck,
     includeBackgrounds: bool('includeBackgrounds'),
     showScore: bool('showScore'),
+    showVideoChart: bool('showVideoChart'),
     showChecked: bool('showChecked'),
     showPossible: bool('showPossible'),
     disabledHosts: hosts,

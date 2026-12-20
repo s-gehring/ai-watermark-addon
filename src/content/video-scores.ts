@@ -1,6 +1,6 @@
 import model from '../../model.json';
 import { SUBSAMPLED_JPEG_QUALITY } from '../shared/jpeg';
-import type { FrameScore, TimeRange } from '../shared/messages';
+import type { FrameScore } from '../shared/messages';
 import type { VideoCheck } from '../shared/settings';
 import { frameOf, isPlaying } from './video-frames';
 
@@ -8,8 +8,11 @@ const { calibration, video: config } = model;
 const TICK_MS = 500;
 const FAST_INTERVAL_MS = 1000;
 const INTERVAL_MS: Record<VideoCheck, number> = { off: Infinity, economical: 3000, thorough: 1000 };
-const NEARBY_S = 30;
+const NOW_FRAMES = 4;
+const NOW_S = 15;
 const SHORT_SIDE = 720;
+const CHART_STEPS = 120;
+const REMEMBERED = 20;
 
 interface Frame {
   at: number;
@@ -19,20 +22,28 @@ interface Frame {
 interface Watched {
   key: string;
   frames: Frame[];
+  series: [number, number][];
   value: VideoValue | null;
   shown: string;
   unreadable: boolean;
 }
 
 export interface VideoValue {
-  score: number;
-  suspicious: boolean;
-  parts: TimeRange[];
+  /** AI probability around the current position, from the nearest few frames; null without frames near it. */
+  now: number | null;
+  /** The value rests on at least minFrames frames. */
+  sure: boolean;
+  /** The value around each scored frame, as [time, value], sorted by time. */
+  series: [number, number][];
+  /** Current position and length of the video in seconds, rounded to a chart step. */
+  position: number;
+  duration: number;
 }
 
 export class VideoScores {
   private readonly active = new Map<HTMLVideoElement, Watched>();
-  private readonly known = new WeakMap<HTMLVideoElement, Watched>();
+  /** The frames of the last few videos by key, so that a video that is played again is not scored again. */
+  private readonly known = new Map<string, Watched>();
   private timer = 0;
   private lastCheck = -Infinity;
   private blockedUntil = 0;
@@ -46,8 +57,11 @@ export class VideoScores {
   ) {}
 
   watch(video: HTMLVideoElement, key: string): void {
-    let watched = this.known.get(video);
-    if (watched?.key !== key) this.known.set(video, (watched = { key, frames: [], value: null, shown: '', unreadable: false }));
+    let watched = this.known.get(key);
+    if (watched) this.known.delete(key);
+    else watched = { key, frames: [], series: [], value: null, shown: '', unreadable: false };
+    this.known.set(key, watched);
+    if (this.known.size > REMEMBERED) this.known.delete(this.known.keys().next().value!);
     watched.shown = '';
     if (watched.unreadable) return;
     this.active.set(video, watched);
@@ -81,8 +95,9 @@ export class VideoScores {
       if (mayGetSharper && !watched.value) this.show(video, watched, 'pending');
       return;
     }
-    const interval = nearest(watched.frames, currentTime).length < config.frames ? FAST_INTERVAL_MS : INTERVAL_MS[this.level];
-    const alreadyScored = watched.frames.some(({ at }) => Math.abs(at - currentTime) * 1000 < interval / 2);
+    // every second until the value for the current position has its frames, then at the pace of the setting
+    const interval = around(watched.frames, currentTime, NOW_FRAMES, NOW_S).length < NOW_FRAMES ? FAST_INTERVAL_MS : INTERVAL_MS[this.level];
+    const alreadyScored = watched.frames.some(({ at }) => Math.abs(at - currentTime) * 1000 <= interval / 2);
     const now = performance.now();
     if (!alreadyScored && now >= this.blockedUntil && now - this.lastCheck >= interval) void this.check(video, watched);
   }
@@ -104,7 +119,8 @@ export class VideoScores {
       const { score, wait } = await this.score(bytes);
       this.blockedUntil = performance.now() + wait;
       if (score === null) return;
-      watched.frames.push({ at, logit: modelLogit(score) });
+      insert(watched.frames, { at, logit: modelLogit(score) });
+      watched.series = seriesOf(watched.frames);
       if (this.active.get(video) === watched) this.update(video, watched);
     } finally {
       this.checking = false;
@@ -112,44 +128,67 @@ export class VideoScores {
   }
 
   private update(video: HTMLVideoElement, watched: Watched): void {
-    const frames = nearest(watched.frames, video.currentTime);
-    if (frames.length) watched.value = valueOf(frames, watched.value);
-    if (watched.value) this.show(video, watched, watched.value);
+    const { frames, series } = watched;
+    if (!frames.length) return;
+    const { currentTime } = video;
+    const near = around(frames, currentTime, NOW_FRAMES, NOW_S);
+    const duration = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : Math.max(currentTime, frames.at(-1)!.at);
+    const step = Math.max(1, duration / CHART_STEPS);
+    const position = Math.round(currentTime / step) * step;
+    watched.value = { now: near.length ? valueOf(near) : null, sure: near.length >= config.minFrames, series, position, duration };
+    this.show(video, watched, watched.value);
   }
 
   private show(video: HTMLVideoElement, watched: Watched, value: VideoValue | 'pending' | null): void {
-    const shown = JSON.stringify(value && value !== 'pending' ? { ...value, score: Math.round(value.score * 100) } : value);
+    const percent = (score: number | null) => (score === null ? null : Math.round(score * 100));
+    const shown =
+      value && value !== 'pending'
+        ? [value.series.length, percent(value.now), value.sure, value.position, Math.round(value.duration)].join()
+        : String(value);
     if (shown === watched.shown) return;
     watched.shown = shown;
     this.onChange(video, watched.key, value);
   }
 }
 
-function nearest(frames: Frame[], position: number): Frame[] {
-  return frames
-    .filter(({ at }) => Math.abs(at - position) <= NEARBY_S)
-    .sort((a, b) => Math.abs(a.at - position) - Math.abs(b.at - position))
-    .slice(0, config.frames);
+/** Inserts a frame into frames sorted by time. */
+function insert(frames: Frame[], frame: Frame): void {
+  frames.splice(firstFrom(frames, frame.at), 0, frame);
 }
 
-function valueOf(frames: Frame[], previous: VideoValue | null): VideoValue {
-  const certainty = frames.length / (frames.length + config.shrinkage);
-  const score = sigmoid((config.weight * median(frames.map(({ logit }) => logit)) + config.bias) * certainty);
-  const threshold = previous?.suspicious ? config.keepFrom : config.threshold;
-  const suspicious = frames.length >= config.minFrames && score >= threshold;
-  const parts = previous?.parts ?? [];
-  const times = frames.map(({ at }) => at);
-  return { score, suspicious, parts: suspicious ? withPart(parts, [Math.min(...times), Math.max(...times)]) : parts };
-}
-
-function withPart(parts: TimeRange[], part: TimeRange): TimeRange[] {
-  const merged: TimeRange[] = [];
-  for (const [from, to] of [...parts, part].sort((a, b) => a[0] - b[0])) {
-    const last = merged.at(-1);
-    if (last && from <= last[1]) last[1] = Math.max(last[1], to);
-    else merged.push([from, to]);
+function firstFrom(frames: Frame[], position: number): number {
+  let low = 0;
+  let high = frames.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (frames[middle].at < position) low = middle + 1;
+    else high = middle;
   }
-  return merged;
+  return low;
+}
+
+/** Up to count frames nearest to position and at most within seconds away, from frames sorted by time. */
+function around(frames: Frame[], position: number, count: number, within: number): Frame[] {
+  const found: Frame[] = [];
+  let after = firstFrom(frames, position);
+  let before = after - 1;
+  while (found.length < count) {
+    const early = before >= 0 ? position - frames[before].at : Infinity;
+    const late = after < frames.length ? frames[after].at - position : Infinity;
+    if (Math.min(early, late) > within) break;
+    found.push(early <= late ? frames[before--] : frames[after++]);
+  }
+  return found;
+}
+
+function valueOf(frames: Frame[]): number {
+  const certainty = frames.length / (frames.length + config.shrinkage);
+  return sigmoid((config.weight * median(frames.map(({ logit }) => logit)) + config.bias) * certainty);
+}
+
+/** The value that the current position had at each frame, for the chart. */
+function seriesOf(frames: Frame[]): [number, number][] {
+  return frames.map(({ at }) => [at, valueOf(around(frames, at, NOW_FRAMES, NOW_S))]);
 }
 
 function modelLogit(score: number): number {

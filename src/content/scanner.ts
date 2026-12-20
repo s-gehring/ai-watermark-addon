@@ -1,3 +1,4 @@
+import model from '../../model.json';
 import { CANCELLED, isFlagged, isPossible, type BackgroundRequest, type CheckStatus, type FrameScore, type FrameStats, type MetadataReason, type Verdict, type WatermarkScheme } from '../shared/messages';
 import { possibleFrom, type Settings } from '../shared/settings';
 import { hasBackgroundImage, imageUrlOf, isLargeEnough, knownOriginals, largerVariantsOf } from './candidates';
@@ -62,9 +63,9 @@ export class Scanner {
   }
 
   start(): void {
-    const { showScore, showChecked, threshold, videoCheck } = this.settings;
+    const { showScore, showChecked, showVideoChart, threshold, videoCheck } = this.settings;
     this.scores.level = videoCheck;
-    this.layer.setOptions({ showScore, showChecked, threshold, possibleFrom: possibleFrom(this.settings) });
+    this.layer.setOptions({ showScore, showChecked, showVideoChart, threshold, possibleFrom: possibleFrom(this.settings) });
     this.shadowRoots = new WeakSet();
     this.mo.observe(document.documentElement, OBSERVED);
     for (const type of LOAD_EVENTS) document.addEventListener(type, this.onLoad, true);
@@ -264,12 +265,14 @@ export class Scanner {
     if (this.checkedUrl.get(video) !== key) return;
     if (!value) {
       this.layer.remove(video);
-    } else if (value === 'pending') {
+    } else if (value === 'pending' || value.now === null) {
       this.layer.set(video, { kind: 'pending' });
     } else {
-      const { score, suspicious, parts } = value;
-      const verdict = { ok: true, source: 'frames', score, parts, metadata: this.videoMetadata(key) } as const;
-      this.layer.set(video, { kind: suspicious ? 'possible' : 'clean', verdict });
+      // only the current position counts: "AI?" and "AI" need at least minFrames frames around it
+      const { now, sure, ...rest } = value;
+      const verdict = { ok: true, source: 'frames', score: now, ...rest, metadata: this.videoMetadata(key) } as const;
+      const kind = !sure || now < model.video.threshold ? 'clean' : now < model.video.aiFrom ? 'possible' : 'ai';
+      this.layer.set(video, { kind, verdict });
     }
   }
 

@@ -1,5 +1,5 @@
 import model from '../../model.json';
-import { EMPTY_STATS, type CheckStatus, type FrameStats, type Platform, type TimeRange, type Verdict, type VerdictError, type WatermarkScheme } from '../shared/messages';
+import { EMPTY_STATS, type CheckStatus, type FrameStats, type Platform, type Verdict, type VerdictError, type WatermarkScheme } from '../shared/messages';
 import { composedContains, LAYER_TAG, parentOf, styleOf } from './dom';
 
 const INSET = 6;
@@ -42,10 +42,12 @@ const STYLE = `
   max-width: 36px; height: 4px; padding: 0; border: 0; border-radius: 0 0 4px 4px;
   background: #8b5cf6; color: transparent; opacity: 0.8; box-shadow: none; pointer-events: none;
 }
-.badge.video.live { width: auto; min-width: 22px; padding: 0 8px; font-variant-numeric: tabular-nums; }
+.badge.video.live { width: auto; max-width: 200px; min-width: 22px; padding: 0 8px; font-variant-numeric: tabular-nums; }
 .badge.video.live.clean, .badge.video.live.pending { background: rgba(24, 24, 27, 0.7); }
-.badge.video.live.quiet { max-width: 160px; height: 16px; padding: 0 6px; border-radius: 0 0 7px 7px; color: #fff; font-size: 10px; opacity: 0.75; }
+.badge.video.live.quiet { max-width: 200px; height: 16px; padding: 0 6px; border-radius: 0 0 7px 7px; color: #fff; font-size: 10px; opacity: 0.75; }
 .badge.video.live.possible { background: rgba(91, 33, 182, 0.85); color: #fff; }
+.chart { flex: none; width: 64px; height: 14px; margin-left: 2px; border-radius: 2px; background: rgba(255, 255, 255, 0.15); }
+.badge.video.live.quiet .chart { width: 52px; height: 11px; }
 .spinner {
   width: 10px; height: 10px; border-radius: 50%;
   border: 2px solid rgba(255, 255, 255, 0.3); border-top-color: #fff;
@@ -98,6 +100,7 @@ export type BadgeState =
 
 export interface DisplayOptions {
   showScore: boolean;
+  showVideoChart: boolean;
   showChecked: boolean;
   threshold: number;
   possibleFrom: number | null;
@@ -124,7 +127,7 @@ export class BadgeLayer {
   private readonly screen: HTMLElement;
   private readonly details: HTMLElement;
   private readonly badges = new Map<Element, Badge>();
-  private options: DisplayOptions = { showScore: true, showChecked: true, threshold: model.threshold, possibleFrom: null };
+  private options: DisplayOptions = { showScore: true, showVideoChart: true, showChecked: true, threshold: model.threshold, possibleFrom: null };
   private open: Element | null = null;
   private closeTimer = 0;
   private frame = 0;
@@ -409,13 +412,13 @@ function render(badge: Badge, options: DisplayOptions): void {
   node.hidden = badge.dismissed || !isDisplayed(state, options);
   switch (state.kind) {
     case 'ai':
-      node.replaceChildren(aiLabel(state.verdict, options.showScore));
+      node.replaceChildren(aiLabel(state.verdict, options.showScore), ...chart(state.verdict, options));
       break;
     case 'possible':
-      node.replaceChildren(aiLabel(state.verdict, options.showScore, 'AI?'));
+      node.replaceChildren(aiLabel(state.verdict, options.showScore, 'AI?'), ...chart(state.verdict, options));
       break;
     case 'clean':
-      node.replaceChildren(state.verdict.source === 'frames' && options.showScore ? aiLabel(state.verdict, true) : checkMark());
+      node.replaceChildren(checkMark(), ...chart(state.verdict, options));
       break;
     case 'pending': {
       const spinner = document.createElement('span');
@@ -427,6 +430,60 @@ function render(badge: Badge, options: DisplayOptions): void {
       node.replaceChildren('?');
       break;
   }
+}
+
+const CHART_W = 120;
+const CHART_H = 24;
+const CHART_GAP_S = 10;
+
+/**
+ * A see-through chart of the AI value over the running time of a video: x is the time, y the value around that
+ * position. Unwatched stretches stay empty, a dashed line marks the warning threshold and a bar the current position.
+ */
+function chart(verdict: OkVerdict, options: DisplayOptions): SVGElement[] {
+  if (verdict.source !== 'frames' || !verdict.series.length || !options.showVideoChart) return [];
+  const { series, position, duration } = verdict;
+  const x = (at: number) => Math.min(CHART_W, Math.max(0, (at / duration) * CHART_W));
+  const y = (value: number) => CHART_H * (1 - value);
+  const svg = svgNode('svg', { class: 'chart', viewBox: `0 0 ${CHART_W} ${CHART_H}`, preserveAspectRatio: 'none', 'aria-hidden': 'true' });
+  const line = (attributes: Record<string, string | number>) => svgNode('line', { 'vector-effect': 'non-scaling-stroke', ...attributes });
+  const threshold = y(model.video.threshold);
+  svg.append(line({ x1: 0, x2: CHART_W, y1: threshold, y2: threshold, stroke: 'rgba(255,255,255,0.45)', 'stroke-dasharray': '2 2' }));
+  for (const segment of segments(series, duration)) {
+    const points = segment.map(([at, value]) => `${x(at).toFixed(1)},${y(value).toFixed(1)}`);
+    const [first, last] = [x(segment[0][0]).toFixed(1), x(segment.at(-1)![0]).toFixed(1)];
+    svg.append(
+      svgNode('path', { d: `M${first},${CHART_H}L${points.join('L')}L${last},${CHART_H}Z`, fill: 'rgba(255,255,255,0.35)' }),
+      svgNode('polyline', { points: points.join(' '), fill: 'none', stroke: '#fff', 'stroke-width': 1, 'vector-effect': 'non-scaling-stroke' }),
+    );
+  }
+  const now = x(position);
+  svg.append(line({ x1: now, x2: now, y1: 0, y2: CHART_H, stroke: '#fff', 'stroke-width': 1.5 }));
+  return [svg];
+}
+
+/** Splits the series where the viewer skipped ahead, and keeps at most one point, the highest, per chart step. */
+function segments(series: [number, number][], duration: number): [number, number][][] {
+  const all: [number, number][][] = [];
+  let step = -1;
+  let previous = -Infinity;
+  const width = duration / CHART_W;
+  for (const [at, value] of series) {
+    if (at - previous > CHART_GAP_S) all.push([]);
+    const segment = all.at(-1)!;
+    const here = Math.floor(at / width);
+    if (here === step && segment.length) segment.at(-1)![1] = Math.max(segment.at(-1)![1], value);
+    else segment.push([at, value]);
+    step = here;
+    previous = at;
+  }
+  return all;
+}
+
+function svgNode(name: string, attributes: Record<string, string | number>): SVGElement {
+  const node = document.createElementNS(SVG_NS, name);
+  for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, String(value));
+  return node;
 }
 
 function checkMark(): SVGElement {
@@ -509,6 +566,8 @@ function reasonText(verdict: Extract<Verdict, { source: 'metadata' }>): string {
 
 type ScoredState = Extract<BadgeState, { verdict: OkVerdict }>;
 
+const VIDEO_HEADLINE = { ai: 'detailsVideoAi', possible: 'detailsVideoPossible', clean: 'detailsVideoClean' } as const;
+
 const MODEL_RESULT = {
   ai: { headline: 'detailsLikelyAi', status: 'hit' },
   possible: { headline: 'detailsPossibleAi', status: 'maybe' },
@@ -532,7 +591,7 @@ function detailsContent(state: BadgeState, options: DisplayOptions): HTMLElement
 }
 
 function headline({ kind, verdict }: ScoredState): string {
-  if (verdict.source === 'frames') return browser.i18n.getMessage(kind === 'possible' ? 'detailsVideoPossible' : 'detailsVideoClean');
+  if (verdict.source === 'frames') return browser.i18n.getMessage(VIDEO_HEADLINE[kind]);
   return browser.i18n.getMessage(verdict.source === 'model' ? MODEL_RESULT[kind].headline : 'detailsLabeledAi');
 }
 
@@ -550,10 +609,9 @@ function checkList({ kind, verdict }: ScoredState, options: DisplayOptions): HTM
       ? row(message('badgeMetadata'), 'hit', message('detailsFound'), text('div', 'note', reasonText(verdict)))
       : statusRow(message('badgeMetadata'), verdict.metadata, message('detailsNoMetadata'));
   if (verdict.source === 'frames') {
-    const note = text('div', 'note', message('detailsVideoNote', [percent(model.video.threshold)]));
-    if (verdict.parts.length) note.append(text('div', '', message('detailsVideoParts', [verdict.parts.map(timeRange).join(', ')])));
+    const note = text('div', 'note', message('detailsVideoNote', [percent(model.video.threshold), percent(model.video.aiFrom)]));
     const list = text('ul', 'checks');
-    const value = row(message('detailsModels'), kind === 'possible' ? 'maybe' : 'off', `${Math.round(verdict.score * 100)} %`, note);
+    const value = row(message('detailsModels'), kind === 'ai' ? 'hit' : kind === 'possible' ? 'maybe' : 'off', `${Math.round(verdict.score * 100)} %`, note);
     list.append(metadata, row(message('detailsWatermark'), 'off', message('detailsSkipped')), value);
     return list;
   }
@@ -619,16 +677,6 @@ function text(tag: string, className = '', content = ''): HTMLElement {
   if (className) node.className = className;
   if (content) node.textContent = content;
   return node;
-}
-
-function timeRange([from, to]: TimeRange): string {
-  return `${clock(from)}–${clock(to)}`;
-}
-
-function clock(seconds: number): string {
-  const total = Math.floor(seconds);
-  const [hours, minutes, rest] = [Math.floor(total / 3600), Math.floor(total / 60) % 60, String(total % 60).padStart(2, '0')];
-  return hours ? `${hours}:${String(minutes).padStart(2, '0')}:${rest}` : `${minutes}:${rest}`;
 }
 
 let percentFormat: Intl.NumberFormat | null = null;
