@@ -10,6 +10,8 @@ const FAST_INTERVAL_MS = 1000;
 const INTERVAL_MS: Record<VideoCheck, number> = { off: Infinity, economical: 3000, thorough: 1000 };
 const NOW_FRAMES = 4;
 const NOW_S = 15;
+/** How long a stream that is too blurry may play with a spinner before the badge waits without one. */
+const SHARPER_WAIT_MS = 10_000;
 const SHORT_SIDE = 720;
 const CHART_STEPS = 120;
 const REMEMBERED = 20;
@@ -26,6 +28,8 @@ interface Watched {
   value: VideoValue | null;
   shown: string;
   unreadable: boolean;
+  /** Milliseconds played so far while too blurry to score. */
+  blurryMs: number;
 }
 
 export interface VideoValue {
@@ -59,7 +63,7 @@ export class VideoScores {
   watch(video: HTMLVideoElement, key: string): void {
     let watched = this.known.get(key);
     if (watched) this.known.delete(key);
-    else watched = { key, frames: [], series: [], value: null, shown: '', unreadable: false };
+    else watched = { key, frames: [], series: [], value: null, shown: '', unreadable: false, blurryMs: 0 };
     this.known.set(key, watched);
     if (this.known.size > REMEMBERED) this.known.delete(this.known.keys().next().value!);
     watched.shown = '';
@@ -91,8 +95,12 @@ export class VideoScores {
     const [video, watched] = largest;
     const { currentTime, videoWidth, videoHeight, currentSrc } = video;
     if (Math.min(videoWidth, videoHeight) < config.minShortSide) {
+      // a stream may get sharper; a spinner shows that for a while, but not for a stream that stays blurry
       const mayGetSharper = currentSrc.startsWith('blob:');
-      if (mayGetSharper && !watched.value) this.show(video, watched, 'pending');
+      if (mayGetSharper && !watched.value) {
+        watched.blurryMs += TICK_MS;
+        this.show(video, watched, watched.blurryMs <= SHARPER_WAIT_MS ? 'pending' : null);
+      }
       return;
     }
     // every second until the value for the current position has its frames, then at the pace of the setting

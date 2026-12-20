@@ -239,6 +239,23 @@ describe('VideoScores', () => {
     expect(onChange.mock.calls.slice(1).every(([, , value]) => value && value !== 'pending')).toBe(true);
   });
 
+  it('takes the spinner away from a stream that stays blurry and scores it once it gets sharp', async () => {
+    const { scores, score, onChange, values, play, add } = setup(() => 0.99);
+    const video = add();
+    video.videoHeight = 240;
+    scores.watch(video, 'a');
+    await play(60);
+    expect(score).not.toHaveBeenCalled();
+    expect(onChange.mock.calls).toEqual([
+      [video, 'a', 'pending'],
+      [video, 'a', null],
+    ]);
+    video.videoHeight = 720;
+    await play(1);
+    expect(onChange.mock.calls[2]).toEqual([video, 'a', 'pending']);
+    expect(values()).toHaveLength(1);
+  });
+
   it('leaves a file that is too small alone', async () => {
     const { scores, onChange, play, add } = setup(() => 0.99);
     const video = add();
