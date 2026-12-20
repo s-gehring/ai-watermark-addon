@@ -954,7 +954,7 @@ describe('page with videos', () => {
       expect(await visibleBadges()).toEqual([]);
       await saveOptions({ videoCheck: 'economical' });
       expect(await waitForBadges({ player: ['clean'] }, 60_000)).toMatchObject([{ text: '' }]);
-      expect(await waitForBadges({ player: ['possible'] }, 60_000)).toMatchObject([{ text: expect.stringMatching(/^AI\?(in parts|throughout|teilweise|durchgehend)$/) }]);
+      expect(await waitForBadges({ player: ['possible'] }, 60_000)).toMatchObject([{ text: expect.stringMatching(/^AI\??\d{1,3} %$/) }]);
       await waitForVideoBadge('quiet', 16);
       expect(await videoBadge()).toMatchObject({ fromRight: 6, top: 0 });
       await driver.actions().move(await badgeCenter('player')).perform();
