@@ -43,22 +43,18 @@ export type VideoPlatform = 'youtube' | 'tiktok' | 'instagram' | 'facebook';
 
 export type Platform = ImagePlatform | VideoPlatform;
 
-export type TimeRange = [from: number, to: number];
-
 export type CheckStatus = 'clear' | 'off' | 'skipped';
 
 export type VerdictError = 'fetch' | 'decode' | 'model' | 'unsupported' | 'cancelled';
 
 export type Verdict =
   | { ok: true; score: number; source: 'model'; models: number[]; metadata: CheckStatus; watermark: CheckStatus }
-  // frames: score is the highest value of any watched part, now the value around the current position, series
-  // that value at each scored frame as [time, value]; position and duration in seconds
+  // frames: score is the value around the current position, series that value at each scored frame as [time, value];
+  // position and duration in seconds
   | {
       ok: true;
       score: number;
       source: 'frames';
-      now: number | null;
-      parts: TimeRange[];
       series: [number, number][];
       position: number;
       duration: number;

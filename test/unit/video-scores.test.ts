@@ -47,40 +47,37 @@ describe('VideoScores', () => {
     const { scores, onChange, values, play, add } = setup((at) => (at < 60 ? 0.99 : 0.1));
     scores.watch(add(), 'a');
     await play(1);
-    expect(onChange.mock.calls.map(([, , value]) => value)).toEqual(['pending', expect.objectContaining({ now: expect.any(Number), peak: 0, parts: [] })]);
+    expect(onChange.mock.calls.map(([, , value]) => value)).toEqual(['pending', expect.objectContaining({ now: expect.any(Number), sure: false })]);
     await play(150);
     expect(onChange.mock.calls.slice(1).every(([, , value]) => value && value !== 'pending')).toBe(true);
     expect(values().at(-1)!.now).toBeLessThan(0.3);
   });
 
-  it('warns about a part only from the fourth frame on', async () => {
+  it('is sure about the value only from the fourth frame on', async () => {
     const { scores, score, values, play, add } = setup(() => 0.99);
     scores.watch(add(), 'a');
     while (score.mock.calls.length < 3) await play(0.5);
-    expect(values().at(-1)).toMatchObject({ peak: 0, parts: [] });
+    expect(values().at(-1)).toMatchObject({ sure: false });
     while (score.mock.calls.length < 4) await play(0.5);
-    expect(values().at(-1)).toMatchObject({ peak: expect.closeTo(0.97, 1), parts: [[expect.any(Number), expect.any(Number)]] });
+    expect(values().at(-1)).toMatchObject({ sure: true, now: expect.closeTo(0.97, 1) });
   });
 
   it('goes by the middle of the scores, not by single high ones', async () => {
     const { scores, values, play, add } = setup((at) => (at % 15 < 1 ? 1 : 0.6));
     scores.watch(add(), 'a');
     await play(120);
-    expect(values().some(({ parts }) => parts.length)).toBe(false);
+    expect(values().some(({ now, sure }) => sure && now! >= 0.9)).toBe(false);
   });
 
-  it('keeps the part with a warning and the highest value when the value falls again', async () => {
+  it('lets the value fall again once the position has left an AI part, and keeps that part in the series', async () => {
     const { scores, values, play, add } = setup((at) => (at < 40 ? 0.995 : 0.05));
     scores.watch(add(), 'a');
-    await play(120);
-    const { now, peak, parts } = values().at(-1)!;
+    await play(30);
+    expect(values().at(-1)!.now).toBeGreaterThan(0.95);
+    await play(90);
+    const { now, series } = values().at(-1)!;
     expect(now).toBeLessThan(0.3);
-    expect(parts).toHaveLength(1);
-    const [[from, to]] = parts;
-    expect(from).toBeLessThan(2);
-    expect(to).toBeGreaterThan(35);
-    expect(to).toBeLessThan(60);
-    expect(peak).toBeGreaterThan(0.97);
+    expect(series.filter(([at]) => at < 30).every(([, value]) => value > 0.9)).toBe(true);
   });
 
   it('shows as the value now only the frames right around the current position', async () => {
@@ -194,7 +191,7 @@ describe('VideoScores', () => {
     scores.watch(video, 'b');
     await play(1);
     expect(onChange.mock.calls[0]).toEqual([video, 'b', 'pending']);
-    expect(onChange.mock.calls[1]).toEqual([video, 'b', expect.objectContaining({ peak: 0, parts: [] })]);
+    expect(onChange.mock.calls[1]).toEqual([video, 'b', expect.objectContaining({ series: [expect.any(Array)] })]);
   });
 
   it('does not score a video again when it is played after another one in the same element', async () => {
@@ -211,7 +208,7 @@ describe('VideoScores', () => {
     onChange.mockClear();
     await play(15);
     expect(score).toHaveBeenCalledTimes(scored);
-    expect(onChange).toHaveBeenCalledWith(video, 'a', expect.objectContaining({ parts: [expect.any(Array)] }));
+    expect(onChange).toHaveBeenCalledWith(video, 'a', expect.objectContaining({ sure: true }));
   });
 
   it('shows the last value again when the same video is watched once more', async () => {
@@ -222,7 +219,7 @@ describe('VideoScores', () => {
     scores.stop();
     onChange.mockClear();
     scores.watch(video, 'a');
-    expect(onChange).toHaveBeenCalledWith(video, 'a', expect.objectContaining({ peak: expect.any(Number), parts: [expect.any(Array)] }));
+    expect(onChange).toHaveBeenCalledWith(video, 'a', expect.objectContaining({ now: expect.any(Number), sure: true }));
   });
 
   it('waits with the first value until a stream is sharp enough, and keeps the value when it gets blurry later', async () => {

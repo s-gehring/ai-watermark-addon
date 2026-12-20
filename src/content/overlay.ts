@@ -1,5 +1,5 @@
 import model from '../../model.json';
-import { EMPTY_STATS, type CheckStatus, type FrameStats, type Platform, type TimeRange, type Verdict, type VerdictError, type WatermarkScheme } from '../shared/messages';
+import { EMPTY_STATS, type CheckStatus, type FrameStats, type Platform, type Verdict, type VerdictError, type WatermarkScheme } from '../shared/messages';
 import { composedContains, LAYER_TAG, parentOf, styleOf } from './dom';
 
 const INSET = 6;
@@ -610,8 +610,6 @@ function checkList({ kind, verdict }: ScoredState, options: DisplayOptions): HTM
       : statusRow(message('badgeMetadata'), verdict.metadata, message('detailsNoMetadata'));
   if (verdict.source === 'frames') {
     const note = text('div', 'note', message('detailsVideoNote', [percent(model.video.threshold), percent(model.video.aiFrom)]));
-    if (verdict.parts.length) note.append(text('div', '', message('detailsVideoParts', [verdict.parts.map(timeRange).join(', ')])));
-    if (verdict.now !== null) note.append(text('div', '', message('detailsVideoNow', [`${Math.round(verdict.now * 100)} %`])));
     const list = text('ul', 'checks');
     const value = row(message('detailsModels'), kind === 'ai' ? 'hit' : kind === 'possible' ? 'maybe' : 'off', `${Math.round(verdict.score * 100)} %`, note);
     list.append(metadata, row(message('detailsWatermark'), 'off', message('detailsSkipped')), value);
@@ -679,16 +677,6 @@ function text(tag: string, className = '', content = ''): HTMLElement {
   if (className) node.className = className;
   if (content) node.textContent = content;
   return node;
-}
-
-function timeRange([from, to]: TimeRange): string {
-  return `${clock(from)}–${clock(to)}`;
-}
-
-function clock(seconds: number): string {
-  const total = Math.floor(seconds);
-  const [hours, minutes, rest] = [Math.floor(total / 3600), Math.floor(total / 60) % 60, String(total % 60).padStart(2, '0')];
-  return hours ? `${hours}:${String(minutes).padStart(2, '0')}:${rest}` : `${minutes}:${rest}`;
 }
 
 let percentFormat: Intl.NumberFormat | null = null;

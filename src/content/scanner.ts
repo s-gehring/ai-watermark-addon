@@ -265,12 +265,14 @@ export class Scanner {
     if (this.checkedUrl.get(video) !== key) return;
     if (!value) {
       this.layer.remove(video);
-    } else if (value === 'pending') {
+    } else if (value === 'pending' || value.now === null) {
       this.layer.set(video, { kind: 'pending' });
     } else {
-      const { peak, ...rest } = value;
-      const verdict = { ok: true, source: 'frames', score: peak, ...rest, metadata: this.videoMetadata(key) } as const;
-      this.layer.set(video, { kind: peak >= model.video.aiFrom ? 'ai' : value.parts.length ? 'possible' : 'clean', verdict });
+      // only the current position counts: "AI?" and "AI" need at least minFrames frames around it
+      const { now, sure, ...rest } = value;
+      const verdict = { ok: true, source: 'frames', score: now, ...rest, metadata: this.videoMetadata(key) } as const;
+      const kind = !sure || now < model.video.threshold ? 'clean' : now < model.video.aiFrom ? 'possible' : 'ai';
+      this.layer.set(video, { kind, verdict });
     }
   }
 

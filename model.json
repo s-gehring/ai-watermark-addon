@@ -30,7 +30,6 @@
     "shortestEdges": [576, 768]
   },
   "video": {
-    "frames": 8,
     "minFrames": 4,
     "minShortSide": 360,
     "weight": 0.491,
