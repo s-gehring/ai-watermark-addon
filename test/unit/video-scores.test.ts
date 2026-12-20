@@ -63,7 +63,7 @@ describe('VideoScores', () => {
   });
 
   it('goes by the middle of the scores, not by single high ones', async () => {
-    const { scores, values, play, add } = setup((at) => (at % 6 < 1 ? 1 : 0.6));
+    const { scores, values, play, add } = setup((at) => (at % 15 < 1 ? 1 : 0.6));
     scores.watch(add(), 'a');
     await play(120);
     expect(values().some(({ parts }) => parts.length)).toBe(false);
@@ -138,11 +138,13 @@ describe('VideoScores', () => {
     expect(score.mock.calls.length).toBeLessThanOrEqual(10);
   });
 
-  it('scores the first eight frames every second and then every three seconds, or every second when thorough', async () => {
+  it('scores the first four frames every second and then every three seconds, or every second when thorough', async () => {
     const economical = setup(() => 0.5);
     economical.scores.watch(economical.add(), 'a');
-    await economical.play(10);
-    expect(economical.score.mock.calls.length).toBeGreaterThanOrEqual(8);
+    await economical.play(4.5);
+    expect(economical.score.mock.calls.length).toBe(4);
+    await economical.play(5.5);
+    expect(economical.score.mock.calls.length).toBeLessThanOrEqual(6);
     const before = economical.score.mock.calls.length;
     await economical.play(60);
     expect(economical.score.mock.calls.length - before).toBeLessThanOrEqual(21);

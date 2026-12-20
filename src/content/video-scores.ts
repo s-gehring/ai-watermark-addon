@@ -90,8 +90,9 @@ export class VideoScores {
       if (mayGetSharper && !watched.value) this.show(video, watched, 'pending');
       return;
     }
-    const interval = around(watched.frames, currentTime, config.frames, NEARBY_S).length < config.frames ? FAST_INTERVAL_MS : INTERVAL_MS[this.level];
-    const alreadyScored = watched.frames.some(({ at }) => Math.abs(at - currentTime) * 1000 < interval / 2);
+    // every second until the value for the current position has its frames, then at the pace of the setting
+    const interval = around(watched.frames, currentTime, NOW_FRAMES, NOW_S).length < NOW_FRAMES ? FAST_INTERVAL_MS : INTERVAL_MS[this.level];
+    const alreadyScored = watched.frames.some(({ at }) => Math.abs(at - currentTime) * 1000 <= interval / 2);
     const now = performance.now();
     if (!alreadyScored && now >= this.blockedUntil && now - this.lastCheck >= interval) void this.check(video, watched);
   }
