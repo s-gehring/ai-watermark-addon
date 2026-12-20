@@ -1,3 +1,4 @@
+import model from '../../model.json';
 import { CANCELLED, isFlagged, isPossible, type BackgroundRequest, type CheckStatus, type FrameScore, type FrameStats, type MetadataReason, type Verdict, type WatermarkScheme } from '../shared/messages';
 import { possibleFrom, type Settings } from '../shared/settings';
 import { hasBackgroundImage, imageUrlOf, isLargeEnough, knownOriginals, largerVariantsOf } from './candidates';
@@ -62,9 +63,9 @@ export class Scanner {
   }
 
   start(): void {
-    const { showScore, showChecked, threshold, videoCheck } = this.settings;
+    const { showScore, showChecked, showVideoChart, threshold, videoCheck } = this.settings;
     this.scores.level = videoCheck;
-    this.layer.setOptions({ showScore, showChecked, threshold, possibleFrom: possibleFrom(this.settings) });
+    this.layer.setOptions({ showScore, showChecked, showVideoChart, threshold, possibleFrom: possibleFrom(this.settings) });
     this.shadowRoots = new WeakSet();
     this.mo.observe(document.documentElement, OBSERVED);
     for (const type of LOAD_EVENTS) document.addEventListener(type, this.onLoad, true);
@@ -267,9 +268,9 @@ export class Scanner {
     } else if (value === 'pending') {
       this.layer.set(video, { kind: 'pending' });
     } else {
-      const { share, ...rest } = value;
-      const verdict = { ok: true, source: 'frames', score: share, ...rest, metadata: this.videoMetadata(key) } as const;
-      this.layer.set(video, { kind: value.parts.length ? 'possible' : 'clean', verdict });
+      const { peak, ...rest } = value;
+      const verdict = { ok: true, source: 'frames', score: peak, ...rest, metadata: this.videoMetadata(key) } as const;
+      this.layer.set(video, { kind: peak >= model.video.aiFrom ? 'ai' : value.parts.length ? 'possible' : 'clean', verdict });
     }
   }
 

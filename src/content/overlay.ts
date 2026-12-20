@@ -100,6 +100,7 @@ export type BadgeState =
 
 export interface DisplayOptions {
   showScore: boolean;
+  showVideoChart: boolean;
   showChecked: boolean;
   threshold: number;
   possibleFrom: number | null;
@@ -126,7 +127,7 @@ export class BadgeLayer {
   private readonly screen: HTMLElement;
   private readonly details: HTMLElement;
   private readonly badges = new Map<Element, Badge>();
-  private options: DisplayOptions = { showScore: true, showChecked: true, threshold: model.threshold, possibleFrom: null };
+  private options: DisplayOptions = { showScore: true, showVideoChart: true, showChecked: true, threshold: model.threshold, possibleFrom: null };
   private open: Element | null = null;
   private closeTimer = 0;
   private frame = 0;
@@ -411,10 +412,10 @@ function render(badge: Badge, options: DisplayOptions): void {
   node.hidden = badge.dismissed || !isDisplayed(state, options);
   switch (state.kind) {
     case 'ai':
-      node.replaceChildren(aiLabel(state.verdict, options.showScore));
+      node.replaceChildren(aiLabel(state.verdict, options.showScore), ...chart(state.verdict, options));
       break;
     case 'possible':
-      node.replaceChildren(state.verdict.source === 'frames' ? videoLabel(state.verdict) : aiLabel(state.verdict, options.showScore, 'AI?'), ...chart(state.verdict, options));
+      node.replaceChildren(aiLabel(state.verdict, options.showScore, 'AI?'), ...chart(state.verdict, options));
       break;
     case 'clean':
       node.replaceChildren(checkMark(), ...chart(state.verdict, options));
@@ -431,15 +432,6 @@ function render(badge: Badge, options: DisplayOptions): void {
   }
 }
 
-function videoLabel(verdict: FramesVerdict): DocumentFragment {
-  const fragment = document.createDocumentFragment();
-  const span = document.createElement('span');
-  span.className = 'score';
-  span.textContent = browser.i18n.getMessage(verdict.throughout ? 'badgeVideoThroughout' : 'badgeVideoParts');
-  fragment.append('AI?', span);
-  return fragment;
-}
-
 const CHART_W = 120;
 const CHART_H = 24;
 const CHART_GAP_S = 10;
@@ -449,7 +441,7 @@ const CHART_GAP_S = 10;
  * position. Unwatched stretches stay empty, a dashed line marks the warning threshold and a bar the current position.
  */
 function chart(verdict: OkVerdict, options: DisplayOptions): SVGElement[] {
-  if (verdict.source !== 'frames' || !verdict.series.length || !options.showScore) return [];
+  if (verdict.source !== 'frames' || !verdict.series.length || !options.showVideoChart) return [];
   const { series, position, duration } = verdict;
   const x = (at: number) => Math.min(CHART_W, Math.max(0, (at / duration) * CHART_W));
   const y = (value: number) => CHART_H * (1 - value);
@@ -574,6 +566,8 @@ function reasonText(verdict: Extract<Verdict, { source: 'metadata' }>): string {
 
 type ScoredState = Extract<BadgeState, { verdict: OkVerdict }>;
 
+const VIDEO_HEADLINE = { ai: 'detailsVideoAi', possible: 'detailsVideoPossible', clean: 'detailsVideoClean' } as const;
+
 const MODEL_RESULT = {
   ai: { headline: 'detailsLikelyAi', status: 'hit' },
   possible: { headline: 'detailsPossibleAi', status: 'maybe' },
@@ -597,10 +591,7 @@ function detailsContent(state: BadgeState, options: DisplayOptions): HTMLElement
 }
 
 function headline({ kind, verdict }: ScoredState): string {
-  if (verdict.source === 'frames') {
-    if (kind !== 'possible') return browser.i18n.getMessage('detailsVideoClean');
-    return browser.i18n.getMessage(verdict.throughout ? 'detailsVideoThroughout' : 'detailsVideoPossible');
-  }
+  if (verdict.source === 'frames') return browser.i18n.getMessage(VIDEO_HEADLINE[kind]);
   return browser.i18n.getMessage(verdict.source === 'model' ? MODEL_RESULT[kind].headline : 'detailsLabeledAi');
 }
 
@@ -618,11 +609,11 @@ function checkList({ kind, verdict }: ScoredState, options: DisplayOptions): HTM
       ? row(message('badgeMetadata'), 'hit', message('detailsFound'), text('div', 'note', reasonText(verdict)))
       : statusRow(message('badgeMetadata'), verdict.metadata, message('detailsNoMetadata'));
   if (verdict.source === 'frames') {
-    const note = text('div', 'note', message('detailsVideoNote', [percent(model.video.threshold)]));
+    const note = text('div', 'note', message('detailsVideoNote', [percent(model.video.threshold), percent(model.video.aiFrom)]));
     if (verdict.parts.length) note.append(text('div', '', message('detailsVideoParts', [verdict.parts.map(timeRange).join(', ')])));
     if (verdict.now !== null) note.append(text('div', '', message('detailsVideoNow', [`${Math.round(verdict.now * 100)} %`])));
     const list = text('ul', 'checks');
-    const value = row(message('detailsModels'), kind === 'possible' ? 'maybe' : 'off', `${Math.round(verdict.score * 100)} %`, note);
+    const value = row(message('detailsModels'), kind === 'ai' ? 'hit' : kind === 'possible' ? 'maybe' : 'off', `${Math.round(verdict.score * 100)} %`, note);
     list.append(metadata, row(message('detailsWatermark'), 'off', message('detailsSkipped')), value);
     return list;
   }
