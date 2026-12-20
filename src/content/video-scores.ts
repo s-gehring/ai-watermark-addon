@@ -10,6 +10,8 @@ const FAST_INTERVAL_MS = 1000;
 const INTERVAL_MS: Record<VideoCheck, number> = { off: Infinity, economical: 3000, thorough: 1000 };
 const NOW_FRAMES = 4;
 const NOW_S = 15;
+/** How long a stream that is too blurry may play with a spinner before the badge waits without one. */
+const SHARPER_WAIT_MS = 10_000;
 const SHORT_SIDE = 720;
 const CHART_STEPS = 120;
 const REMEMBERED = 20;
@@ -26,6 +28,8 @@ interface Watched {
   value: VideoValue | null;
   shown: string;
   unreadable: boolean;
+  /** Milliseconds played so far while too blurry to score. */
+  blurryMs: number;
 }
 
 export interface VideoValue {
@@ -47,7 +51,9 @@ export class VideoScores {
   private timer = 0;
   private lastCheck = -Infinity;
   private blockedUntil = 0;
-  private checking = false;
+  /** The video whose frame is being scored, and the one whose answer set the pause. */
+  private checking: Watched | null = null;
+  private lastChecked: Watched | null = null;
   level: VideoCheck = 'economical';
 
   constructor(
@@ -59,7 +65,7 @@ export class VideoScores {
   watch(video: HTMLVideoElement, key: string): void {
     let watched = this.known.get(key);
     if (watched) this.known.delete(key);
-    else watched = { key, frames: [], series: [], value: null, shown: '', unreadable: false };
+    else watched = { key, frames: [], series: [], value: null, shown: '', unreadable: false, blurryMs: 0 };
     this.known.set(key, watched);
     if (this.known.size > REMEMBERED) this.known.delete(this.known.keys().next().value!);
     watched.shown = '';
@@ -70,14 +76,25 @@ export class VideoScores {
   }
 
   unwatch(video: HTMLVideoElement): void {
+    const watched = this.active.get(video);
     this.active.delete(video);
+    if (watched === this.lastChecked) this.release();
     if (!this.active.size) this.stop();
   }
 
   stop(): void {
     this.active.clear();
+    this.release();
     clearInterval(this.timer);
     this.timer = 0;
+  }
+
+  /** A video that is no longer watched neither waits for its answer nor holds back the next one with its pause. */
+  private release(): void {
+    this.checking = null;
+    this.lastChecked = null;
+    this.blockedUntil = 0;
+    this.lastCheck = -Infinity;
   }
 
   private tick(): void {
@@ -91,8 +108,12 @@ export class VideoScores {
     const [video, watched] = largest;
     const { currentTime, videoWidth, videoHeight, currentSrc } = video;
     if (Math.min(videoWidth, videoHeight) < config.minShortSide) {
+      // a stream may get sharper; a spinner shows that for a while, but not for a stream that stays blurry
       const mayGetSharper = currentSrc.startsWith('blob:');
-      if (mayGetSharper && !watched.value) this.show(video, watched, 'pending');
+      if (mayGetSharper && !watched.value) {
+        watched.blurryMs += TICK_MS;
+        this.show(video, watched, watched.blurryMs <= SHARPER_WAIT_MS ? 'pending' : null);
+      }
       return;
     }
     // every second until the value for the current position has its frames, then at the pace of the setting
@@ -103,7 +124,7 @@ export class VideoScores {
   }
 
   private async check(video: HTMLVideoElement, watched: Watched): Promise<void> {
-    this.checking = true;
+    this.checking = this.lastChecked = watched;
     this.lastCheck = performance.now();
     try {
       const at = video.currentTime;
@@ -117,13 +138,13 @@ export class VideoScores {
       }
       if (!watched.value && this.active.get(video) === watched) this.show(video, watched, 'pending');
       const { score, wait } = await this.score(bytes);
-      this.blockedUntil = performance.now() + wait;
+      if (this.lastChecked === watched) this.blockedUntil = performance.now() + wait;
       if (score === null) return;
       insert(watched.frames, { at, logit: modelLogit(score) });
       watched.series = seriesOf(watched.frames);
       if (this.active.get(video) === watched) this.update(video, watched);
     } finally {
-      this.checking = false;
+      if (this.checking === watched) this.checking = null;
     }
   }
 

@@ -194,6 +194,43 @@ describe('VideoScores', () => {
     expect(onChange.mock.calls[1]).toEqual([video, 'b', expect.objectContaining({ series: [expect.any(Array)] })]);
   });
 
+  it('checks the next video in the same element at once, without waiting for the answer about the previous one', async () => {
+    const { scores, score, onChange, play, add } = setup(() => 0.99);
+    let answer: (value: { score: number; wait: number }) => void = () => {};
+    score.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    const video = add();
+    scores.watch(video, 'a');
+    await play(1);
+    expect(score).toHaveBeenCalledTimes(1);
+    scores.unwatch(video);
+    video.currentTime = 0;
+    scores.watch(video, 'b');
+    await play(1);
+    expect(score).toHaveBeenCalledTimes(2);
+    expect(onChange).toHaveBeenCalledWith(video, 'b', 'pending');
+    expect(onChange).toHaveBeenCalledWith(video, 'b', expect.objectContaining({ series: [expect.any(Array)] }));
+    onChange.mockClear();
+    answer({ score: 0.99, wait: 60_000 });
+    await play(3);
+    expect(score.mock.calls.length).toBeGreaterThan(3);
+    expect(onChange).not.toHaveBeenCalledWith(video, 'a', expect.anything());
+  });
+
+  it('does not make the next video wait for the pause of the previous one', async () => {
+    const { scores, score, onChange, play, add } = setup(() => 0.99, 60_000);
+    const video = add();
+    scores.watch(video, 'a');
+    await play(5);
+    expect(score).toHaveBeenCalledTimes(1);
+    scores.unwatch(video);
+    video.currentTime = 0;
+    onChange.mockClear();
+    scores.watch(video, 'b');
+    await play(1);
+    expect(score).toHaveBeenCalledTimes(2);
+    expect(onChange.mock.calls[0]).toEqual([video, 'b', 'pending']);
+  });
+
   it('does not score a video again when it is played after another one in the same element', async () => {
     const { scores, score, onChange, play, add } = setup(() => 0.99);
     const video = add();
@@ -237,6 +274,23 @@ describe('VideoScores', () => {
     await play(10);
     expect(score).toHaveBeenCalledTimes(1);
     expect(onChange.mock.calls.slice(1).every(([, , value]) => value && value !== 'pending')).toBe(true);
+  });
+
+  it('takes the spinner away from a stream that stays blurry and scores it once it gets sharp', async () => {
+    const { scores, score, onChange, values, play, add } = setup(() => 0.99);
+    const video = add();
+    video.videoHeight = 240;
+    scores.watch(video, 'a');
+    await play(60);
+    expect(score).not.toHaveBeenCalled();
+    expect(onChange.mock.calls).toEqual([
+      [video, 'a', 'pending'],
+      [video, 'a', null],
+    ]);
+    video.videoHeight = 720;
+    await play(1);
+    expect(onChange.mock.calls[2]).toEqual([video, 'a', 'pending']);
+    expect(values()).toHaveLength(1);
   });
 
   it('leaves a file that is too small alone', async () => {
