@@ -15,16 +15,16 @@ export class VideoPace {
 
   async run(level: VideoCheck, check: () => Promise<TimedScore>): Promise<FrameScore> {
     const share = BUSY_SHARE[level];
-    if (!share) return { score: null, wait: RETRY_MS };
-    if (this.running) return { score: null, wait: BUSY_WAIT_MS };
+    if (!share) return { logit: null, wait: RETRY_MS };
+    if (this.running) return { logit: null, wait: BUSY_WAIT_MS };
     this.refill(share);
-    if (this.credit < 0) return { score: null, wait: -this.credit / share };
+    if (this.credit < 0) return { logit: null, wait: -this.credit / share };
     this.running = true;
     try {
-      const { score, ms } = await check();
+      const { logit, ms } = await check();
       this.refill(share);
-      this.credit = score === null ? -RETRY_MS * share : this.credit - ms;
-      return { score, wait: Math.max(0, -this.credit / share) };
+      this.credit = logit === null ? -RETRY_MS * share : this.credit - ms;
+      return { logit, wait: Math.max(0, -this.credit / share) };
     } finally {
       this.running = false;
     }

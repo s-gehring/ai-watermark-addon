@@ -1,10 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import model from '../../model.json';
 import { VideoScores, type VideoValue } from '../../src/content/video-scores';
 
 type Player = Omit<HTMLVideoElement, 'paused' | 'videoHeight' | 'currentSrc'> & { paused: boolean; videoHeight: number; currentSrc: string };
 
 const player = (width = 1280) =>
   ({ isConnected: true, paused: false, seeking: false, mediaKeys: null, readyState: 4, currentTime: 0, clientWidth: width, clientHeight: 720, videoWidth: 1280, videoHeight: 720, currentSrc: 'blob:a' }) as unknown as Player;
+
+/** The video logit of a frame that on its own would read as about p. */
+const logitOf = (p: number) => {
+  const clamped = Math.min(Math.max(p, 1e-6), 1 - 1e-6);
+  return Math.log(clamped / (1 - clamped)) / model.video.weight;
+};
 
 function setup(scoreAt: (position: number) => number | null, wait = 0) {
   const videos: Player[] = [];
@@ -13,7 +20,10 @@ function setup(scoreAt: (position: number) => number | null, wait = 0) {
     reading = video as Player;
     return new ArrayBuffer(1);
   });
-  const score = vi.fn(async () => ({ score: scoreAt(reading.currentTime), wait }));
+  const score = vi.fn(async () => {
+    const p = scoreAt(reading.currentTime);
+    return { logit: p === null ? null : logitOf(p), wait };
+  });
   const onChange = vi.fn<(video: HTMLVideoElement, key: string, value: VideoValue | 'pending' | null) => void>();
   const play = async (seconds: number) => {
     for (let i = 0; i < seconds * 2; i++) {
@@ -196,7 +206,7 @@ describe('VideoScores', () => {
 
   it('checks the next video in the same element at once, without waiting for the answer about the previous one', async () => {
     const { scores, score, onChange, play, add } = setup(() => 0.99);
-    let answer: (value: { score: number; wait: number }) => void = () => {};
+    let answer: (value: { logit: number; wait: number }) => void = () => {};
     score.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
     const video = add();
     scores.watch(video, 'a');
@@ -210,7 +220,7 @@ describe('VideoScores', () => {
     expect(onChange).toHaveBeenCalledWith(video, 'b', 'pending');
     expect(onChange).toHaveBeenCalledWith(video, 'b', expect.objectContaining({ series: [expect.any(Array)] }));
     onChange.mockClear();
-    answer({ score: 0.99, wait: 60_000 });
+    answer({ logit: logitOf(0.99), wait: 60_000 });
     await play(3);
     expect(score.mock.calls.length).toBeGreaterThan(3);
     expect(onChange).not.toHaveBeenCalledWith(video, 'a', expect.anything());

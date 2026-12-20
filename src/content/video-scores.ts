@@ -4,7 +4,7 @@ import type { FrameScore } from '../shared/messages';
 import type { VideoCheck } from '../shared/settings';
 import { frameOf, isPlaying } from './video-frames';
 
-const { calibration, video: config } = model;
+const { video: config } = model;
 const TICK_MS = 500;
 const FAST_INTERVAL_MS = 1000;
 const INTERVAL_MS: Record<VideoCheck, number> = { off: Infinity, economical: 3000, thorough: 1000 };
@@ -137,10 +137,10 @@ export class VideoScores {
         return;
       }
       if (!watched.value && this.active.get(video) === watched) this.show(video, watched, 'pending');
-      const { score, wait } = await this.score(bytes);
+      const { logit, wait } = await this.score(bytes);
       if (this.lastChecked === watched) this.blockedUntil = performance.now() + wait;
-      if (score === null) return;
-      insert(watched.frames, { at, logit: modelLogit(score) });
+      if (logit === null) return;
+      insert(watched.frames, { at, logit });
       watched.series = seriesOf(watched.frames);
       if (this.active.get(video) === watched) this.update(video, watched);
     } finally {
@@ -210,11 +210,6 @@ function valueOf(frames: Frame[]): number {
 /** The value that the current position had at each frame, for the chart. */
 function seriesOf(frames: Frame[]): [number, number][] {
   return frames.map(({ at }) => [at, valueOf(around(frames, at, NOW_FRAMES, NOW_S))]);
-}
-
-function modelLogit(score: number): number {
-  const clamped = Math.min(Math.max(score, 1e-6), 1 - 1e-6);
-  return (Math.log(clamped / (1 - clamped)) - calibration.bias) / calibration.weights[0];
 }
 
 function sigmoid(z: number): number {

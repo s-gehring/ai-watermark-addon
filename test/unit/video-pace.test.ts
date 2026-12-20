@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BURST_MS, BUSY_WAIT_MS, RETRY_MS, VideoPace } from '../../src/background/video-pace';
 
-const taking = (ms: number, score: number | null = 0.5) =>
+const taking = (ms: number, logit: number | null = 0.5) =>
   vi.fn(async () => {
     vi.advanceTimersByTime(ms);
-    return { score, ms };
+    return { logit, ms };
   });
 
 beforeEach(() => void vi.useFakeTimers());
@@ -30,7 +30,7 @@ describe('VideoPace', () => {
 
   it('lets the first frames of a video through without a pause', async () => {
     const pace = new VideoPace();
-    for (let frame = 0; frame < 4; frame++) expect(await pace.run('economical', taking(650))).toEqual({ score: 0.5, wait: 0 });
+    for (let frame = 0; frame < 4; frame++) expect(await pace.run('economical', taking(650))).toEqual({ logit: 0.5, wait: 0 });
     expect((await pace.run('economical', taking(650))).wait).toBeGreaterThan(1000);
   });
 
@@ -38,28 +38,28 @@ describe('VideoPace', () => {
     const pace = new VideoPace();
     const { wait } = await pace.run('economical', taking(BURST_MS + 1000));
     const early = taking(100);
-    expect((await pace.run('economical', early)).score).toBeNull();
+    expect((await pace.run('economical', early)).logit).toBeNull();
     expect(early).not.toHaveBeenCalled();
     vi.advanceTimersByTime(wait + 1);
-    expect(await pace.run('economical', early)).toMatchObject({ score: 0.5 });
+    expect(await pace.run('economical', early)).toMatchObject({ logit: 0.5 });
   });
 
   it('refuses a second frame while one is being checked', async () => {
     const pace = new VideoPace();
-    let finish = (_: { score: number; ms: number }) => {};
+    let finish = (_: { logit: number; ms: number }) => {};
     const first = pace.run('economical', () => new Promise((resolve) => (finish = resolve)));
-    expect(await pace.run('economical', taking(1))).toEqual({ score: null, wait: BUSY_WAIT_MS });
-    finish({ score: 0.2, ms: 10 });
-    expect(await first).toMatchObject({ score: 0.2 });
+    expect(await pace.run('economical', taking(1))).toEqual({ logit: null, wait: BUSY_WAIT_MS });
+    finish({ logit: 0.2, ms: 10 });
+    expect(await first).toMatchObject({ logit: 0.2 });
   });
 
   it('waits a minute after a frame that could not be scored', async () => {
-    expect(await new VideoPace().run('thorough', taking(10, null))).toEqual({ score: null, wait: RETRY_MS });
+    expect(await new VideoPace().run('thorough', taking(10, null))).toEqual({ logit: null, wait: RETRY_MS });
   });
 
   it('checks nothing when switched off', async () => {
     const check = taking(1);
-    expect((await new VideoPace().run('off', check)).score).toBeNull();
+    expect((await new VideoPace().run('off', check)).logit).toBeNull();
     expect(check).not.toHaveBeenCalled();
   });
 });

@@ -67,7 +67,8 @@ export type Verdict =
   | { ok: false; error: VerdictError };
 
 export interface FrameScore {
-  score: number | null;
+  /** The video logit of the frame (the model's second output), null when it was not scored. */
+  logit: number | null;
   wait: number;
 }
 

@@ -118,12 +118,12 @@ describe('scoreFrame', () => {
     const scored = scoreFrame(image());
     await vi.advanceTimersByTimeAsync(0);
     const [worker] = FakeWorker.created;
-    worker.onmessage!({ data: { id: worker.requests[0].id, score: 0.4, ms: 120, backend: worker.backend } });
-    expect(await scored).toMatchObject({ score: 0.4, ms: 120 });
+    worker.onmessage!({ data: { id: worker.requests[0].id, logit: 0.4, ms: 120, backend: worker.backend } });
+    expect(await scored).toMatchObject({ logit: 0.4, ms: 120 });
     const lost = scoreFrame(image());
     await vi.advanceTimersByTimeAsync(0);
     worker.onerror!({ message: 'gone' });
-    expect(await lost).toEqual({ score: null, ms: 0 });
+    expect(await lost).toEqual({ logit: null, ms: 0 });
   });
 });
 

@@ -157,13 +157,16 @@ export async function reencodeAsJpeg(image: PixelImage, quality: number): Promis
   return decodeImage(await canvas.convertToBlob({ type: 'image/jpeg', quality }));
 }
 
+async function run(runtime: Runtime, index: number, input: Float32Array): Promise<wasmOrt.InferenceSession.OnnxValueMapType> {
+  const [width, height] = inputShape(config.models[index].input as InputSpec);
+  const { session } = runtime.classifiers[index];
+  return session.run({ [session.inputNames[0]]: new runtime.ort.Tensor('float32', input, [1, 3, height, width]) });
+}
+
 async function modelLogit(runtime: Runtime, index: number, input: Float32Array): Promise<number> {
-  const model = config.models[index];
-  const [width, height] = inputShape(model.input as InputSpec);
   const { session, id2label } = runtime.classifiers[index];
-  const tensor = new runtime.ort.Tensor('float32', input, [1, 3, height, width]);
-  const output = await session.run({ [session.inputNames[0]]: tensor });
-  return aiLogit(output[session.outputNames[0]].data as Float32Array, model.output as OutputSpec, id2label);
+  const output = await run(runtime, index, input);
+  return aiLogit(output[session.outputNames[0]].data as Float32Array, config.models[index].output as OutputSpec, id2label);
 }
 
 async function scoreWith(runtime: Runtime, image: PixelImage, extra: boolean): Promise<{ score: number; models: number[] }> {
@@ -182,17 +185,31 @@ async function scoreWith(runtime: Runtime, image: PixelImage, extra: boolean): P
   return { score: calibratedProbability(logits, config.calibration), models: modelProbabilities(logits, config.calibration) };
 }
 
-/**
- * Scores an image. Unclear scores get extra views at other sizes, unless extraViews is false: video frames skip them,
- * because on videos they did not separate better and cost about as much again.
- */
-export async function scoreImage(image: PixelImage, { extraViews = true } = {}): Promise<{ score: number; models: number[] }> {
+/** Runs work on the loaded runtime; when WebGPU fails, once more on WASM. */
+async function withRuntime<T>(work: (runtime: Runtime) => Promise<T>): Promise<T> {
   const runtime = await load();
   try {
-    return await scoreWith(runtime, image, extraViews);
+    return await work(runtime);
   } catch (error) {
     if (runtime.backend !== 'webgpu') throw error;
     abandonGpu(runtime, error);
-    return scoreWith(await load(), image, extraViews);
+    return work(await load());
   }
+}
+
+/** Scores an image. Unclear scores get extra views at other sizes. */
+export async function scoreImage(image: PixelImage): Promise<{ score: number; models: number[] }> {
+  return withRuntime((runtime) => scoreWith(runtime, image, true));
+}
+
+/**
+ * The video logit of a frame: the model's second output, a small head on the features of the same run that was trained on
+ * video frames. Frames get no extra views, which on videos did not separate better and cost about as much again.
+ */
+export async function frameLogit(image: PixelImage): Promise<number> {
+  const [model] = config.models;
+  return withRuntime(async (runtime) => {
+    const output = await run(runtime, 0, toModelInput(image, model.input as InputSpec));
+    return (output[model.videoOutput].data as Float32Array)[0];
+  });
 }

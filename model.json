@@ -8,6 +8,7 @@
       "license": "CC BY-NC 4.0",
       "dtype": "q8",
       "output": "sigmoid",
+      "videoOutput": "video_logits",
       "input": {
         "shortestEdge": 440,
         "crop": 384,
@@ -17,7 +18,7 @@
       },
       "selfTestLogit": -3.22754,
       "files": {
-        "model.onnx": "b5bd0fd699469b721b00f6a5626a2616b2b0a34283eece124d90451147ab7fc6"
+        "model.onnx": "9d05a9050576a300aafb38e764f2fc3b65c0a67c9d22663dd7712206b8508d0b"
       }
     }
   ],
@@ -32,8 +33,8 @@
   "video": {
     "minFrames": 4,
     "minShortSide": 360,
-    "weight": 0.491,
-    "bias": -0.834,
+    "weight": 0.7909,
+    "bias": 0.1299,
     "shrinkage": 0.4,
     "threshold": 0.9,
     "aiFrom": 0.97

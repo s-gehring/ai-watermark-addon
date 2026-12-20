@@ -2,7 +2,7 @@ import modelConfig from '../../model.json';
 import synthIdConfig from '../../synthid.json';
 import { SUBSAMPLED_JPEG_QUALITY } from '../shared/jpeg';
 import type { SynthIdProvider, Verdict, WatermarkScheme } from '../shared/messages';
-import { activeBackend, decodeImage, reencodeAsJpeg, scoreImage, warmUp, type Backend } from './classifier';
+import { activeBackend, decodeImage, frameLogit, reencodeAsJpeg, scoreImage, warmUp, type Backend } from './classifier';
 import { detectBytedanceWatermark } from './bytedance-watermark';
 import { detectInvisibleWatermark } from './invisible-watermark';
 import { isLossyWebp } from './format';
@@ -41,7 +41,7 @@ export interface FrameRequest {
 }
 
 export interface TimedScore {
-  score: number | null;
+  logit: number | null;
   ms: number;
 }
 
@@ -193,18 +193,18 @@ async function findMark({ id, frame }: FrameRequest): Promise<void> {
 }
 
 async function scoreFrame({ id, frame }: FrameRequest): Promise<void> {
-  let score: number | null = null;
+  let logit: number | null = null;
   let ms = 0;
   try {
     await warmUp();
     const started = performance.now();
     const image = await decode(frame);
-    if (image && isScorable(image)) score = (await scoreImage(image, { extraViews: false })).score;
+    if (image && isScorable(image)) logit = await frameLogit(image);
     ms = performance.now() - started;
   } catch (error) {
     console.error('[ai-watermark] frame score failed', error);
   }
-  scope.postMessage({ id, score, ms, backend: activeBackend() });
+  scope.postMessage({ id, logit, ms, backend: activeBackend() });
 }
 
 scope.onmessage = ({ data }) => {
