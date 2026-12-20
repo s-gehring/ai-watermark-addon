@@ -51,7 +51,7 @@ export type VerdictError = 'fetch' | 'decode' | 'model' | 'unsupported' | 'cance
 
 export type Verdict =
   | { ok: true; score: number; source: 'model'; models: number[]; metadata: CheckStatus; watermark: CheckStatus }
-  // frames: score is the share of the watched time with a warning, now the value around the current position, series
+  // frames: score is the highest value of any watched part, now the value around the current position, series
   // that value at each scored frame as [time, value]; position and duration in seconds
   | {
       ok: true;
@@ -59,7 +59,6 @@ export type Verdict =
       source: 'frames';
       now: number | null;
       parts: TimeRange[];
-      throughout: boolean;
       series: [number, number][];
       position: number;
       duration: number;

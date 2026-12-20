@@ -47,7 +47,7 @@ describe('VideoScores', () => {
     const { scores, onChange, values, play, add } = setup((at) => (at < 60 ? 0.99 : 0.1));
     scores.watch(add(), 'a');
     await play(1);
-    expect(onChange.mock.calls.map(([, , value]) => value)).toEqual(['pending', expect.objectContaining({ now: expect.any(Number), share: 0, parts: [] })]);
+    expect(onChange.mock.calls.map(([, , value]) => value)).toEqual(['pending', expect.objectContaining({ now: expect.any(Number), peak: 0, parts: [] })]);
     await play(150);
     expect(onChange.mock.calls.slice(1).every(([, , value]) => value && value !== 'pending')).toBe(true);
     expect(values().at(-1)!.now).toBeLessThan(0.3);
@@ -57,9 +57,9 @@ describe('VideoScores', () => {
     const { scores, score, values, play, add } = setup(() => 0.99);
     scores.watch(add(), 'a');
     while (score.mock.calls.length < 3) await play(0.5);
-    expect(values().at(-1)).toMatchObject({ share: 0, parts: [] });
+    expect(values().at(-1)).toMatchObject({ peak: 0, parts: [] });
     while (score.mock.calls.length < 4) await play(0.5);
-    expect(values().at(-1)).toMatchObject({ share: 1, parts: [[expect.any(Number), expect.any(Number)]] });
+    expect(values().at(-1)).toMatchObject({ peak: expect.closeTo(0.97, 1), parts: [[expect.any(Number), expect.any(Number)]] });
   });
 
   it('goes by the middle of the scores, not by single high ones', async () => {
@@ -69,37 +69,27 @@ describe('VideoScores', () => {
     expect(values().some(({ parts }) => parts.length)).toBe(false);
   });
 
-  it('keeps the part with a warning and its share of the watched time when the value falls again', async () => {
+  it('keeps the part with a warning and the highest value when the value falls again', async () => {
     const { scores, values, play, add } = setup((at) => (at < 40 ? 0.995 : 0.05));
     scores.watch(add(), 'a');
     await play(120);
-    const { now, share, parts } = values().at(-1)!;
+    const { now, peak, parts } = values().at(-1)!;
     expect(now).toBeLessThan(0.3);
     expect(parts).toHaveLength(1);
     const [[from, to]] = parts;
     expect(from).toBeLessThan(2);
     expect(to).toBeGreaterThan(35);
     expect(to).toBeLessThan(60);
-    expect(share).toBeGreaterThan(0.25);
-    expect(share).toBeLessThan(0.45);
+    expect(peak).toBeGreaterThan(0.97);
   });
 
-  it('weighs the share by watched time, not by the number of frames', async () => {
-    const { scores, values, play, add } = setup((at) => (at < 8 ? 0.995 : 0.05));
-    scores.watch(add(), 'a');
-    await play(300);
-    expect(values().at(-1)!.parts).toHaveLength(1);
-    expect(values().at(-1)!.share).toBeLessThan(0.08);
-  });
-
-  it('shows in the gauge only the frames right around the current position', async () => {
+  it('shows as the value now only the frames right around the current position', async () => {
     const { scores, values, play, add } = setup((at) => (at >= 30 ? 0.995 : 0.05));
     scores.watch(add(), 'a');
     await play(29);
     expect(values().at(-1)!.now).toBeLessThan(0.3);
     await play(16);
     expect(values().at(-1)!.now).toBeGreaterThan(0.9);
-    expect(values().at(-1)!.share).toBeLessThan(0.7);
   });
 
   it('shows the value of an earlier part again when the viewer returns to it, without scoring it again', async () => {
@@ -140,18 +130,6 @@ describe('VideoScores', () => {
     expect(series.map(([at]) => at)).toEqual([...series.map(([at]) => at)].sort((a, b) => a - b));
     expect(series.find(([at]) => at < 10)![1]).toBeGreaterThan(0.9);
     expect(series.at(-1)![1]).toBeLessThan(0.3);
-  });
-
-  it('calls a video AI throughout only when most of at least a minute has a warning', async () => {
-    const { scores, values, play, add } = setup(() => 0.995);
-    const video = add();
-    Object.assign(video, { duration: 600 });
-    scores.watch(video, 'a');
-    await play(30);
-    expect(values().at(-1)).toMatchObject({ throughout: false });
-    expect(values().at(-1)!.share).toBeGreaterThan(0.8);
-    await play(40);
-    expect(values().at(-1)).toMatchObject({ throughout: true });
   });
 
   it('stops scoring a short video once its loop is covered', async () => {
@@ -216,7 +194,24 @@ describe('VideoScores', () => {
     scores.watch(video, 'b');
     await play(1);
     expect(onChange.mock.calls[0]).toEqual([video, 'b', 'pending']);
-    expect(onChange.mock.calls[1]).toEqual([video, 'b', expect.objectContaining({ share: 0, parts: [] })]);
+    expect(onChange.mock.calls[1]).toEqual([video, 'b', expect.objectContaining({ peak: 0, parts: [] })]);
+  });
+
+  it('does not score a video again when it is played after another one in the same element', async () => {
+    const { scores, score, onChange, play, add } = setup(() => 0.99);
+    const video = add();
+    scores.watch(video, 'a');
+    await play(20);
+    scores.watch(video, 'b');
+    video.currentTime = 0;
+    await play(10);
+    const scored = score.mock.calls.length;
+    scores.watch(video, 'a');
+    video.currentTime = 0;
+    onChange.mockClear();
+    await play(15);
+    expect(score).toHaveBeenCalledTimes(scored);
+    expect(onChange).toHaveBeenCalledWith(video, 'a', expect.objectContaining({ parts: [expect.any(Array)] }));
   });
 
   it('shows the last value again when the same video is watched once more', async () => {
@@ -227,7 +222,7 @@ describe('VideoScores', () => {
     scores.stop();
     onChange.mockClear();
     scores.watch(video, 'a');
-    expect(onChange).toHaveBeenCalledWith(video, 'a', expect.objectContaining({ share: 1, parts: [expect.any(Array)] }));
+    expect(onChange).toHaveBeenCalledWith(video, 'a', expect.objectContaining({ peak: expect.any(Number), parts: [expect.any(Array)] }));
   });
 
   it('waits with the first value until a stream is sharp enough, and keeps the value when it gets blurry later', async () => {

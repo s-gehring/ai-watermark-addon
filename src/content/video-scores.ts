@@ -14,14 +14,13 @@ const NOW_S = 15;
 const HALF_GAP_S = 1.5;
 const SHORT_SIDE = 720;
 const CHART_STEPS = 120;
-const THROUGHOUT_SHARE = 0.8;
-const THROUGHOUT_S = 60;
+const REMEMBERED = 20;
 
 interface Frame {
   at: number;
   logit: number;
-  /** Once a frame had a warning it keeps it, so that a part with a warning stays in the list and in the share. */
-  warned?: boolean;
+  /** The highest value the frames around this one have given, so that a part with a warning keeps it. */
+  peak?: number;
 }
 
 interface Watched {
@@ -36,12 +35,10 @@ interface Watched {
 export interface VideoValue {
   /** AI probability around the current position, from the nearest few frames; null without frames near it. */
   now: number | null;
-  /** Share of the watched time with a warning. */
-  share: number;
+  /** The highest value of any watched part, from at least minFrames frames. */
+  peak: number;
   /** Watched parts with a warning. */
   parts: TimeRange[];
-  /** Most of the watched time has a warning, over at least a minute or most of a shorter video. */
-  throughout: boolean;
   /** The value around each scored frame, as [time, value], sorted by time. */
   series: [number, number][];
   /** Current position and length of the video in seconds, rounded to a chart step. */
@@ -49,11 +46,12 @@ export interface VideoValue {
   duration: number;
 }
 
-type Summary = Pick<VideoValue, 'share' | 'parts' | 'series'> & { seconds: number };
+type Summary = Pick<VideoValue, 'peak' | 'parts' | 'series'>;
 
 export class VideoScores {
   private readonly active = new Map<HTMLVideoElement, Watched>();
-  private readonly known = new WeakMap<HTMLVideoElement, Watched>();
+  /** The frames of the last few videos by key, so that a video that is played again is not scored again. */
+  private readonly known = new Map<string, Watched>();
   private timer = 0;
   private lastCheck = -Infinity;
   private blockedUntil = 0;
@@ -67,8 +65,11 @@ export class VideoScores {
   ) {}
 
   watch(video: HTMLVideoElement, key: string): void {
-    let watched = this.known.get(video);
-    if (watched?.key !== key) this.known.set(video, (watched = { key, frames: [], summary: { share: 0, parts: [], series: [], seconds: 0 }, value: null, shown: '', unreadable: false }));
+    let watched = this.known.get(key);
+    if (watched) this.known.delete(key);
+    else watched = { key, frames: [], summary: { peak: 0, parts: [], series: [] }, value: null, shown: '', unreadable: false };
+    this.known.set(key, watched);
+    if (this.known.size > REMEMBERED) this.known.delete(this.known.keys().next().value!);
     watched.shown = '';
     if (watched.unreadable) return;
     this.active.set(video, watched);
@@ -135,15 +136,13 @@ export class VideoScores {
   }
 
   private update(video: HTMLVideoElement, watched: Watched): void {
-    const { frames } = watched;
-    const { seconds, ...summary } = watched.summary;
+    const { frames, summary } = watched;
     if (!frames.length) return;
     const { currentTime } = video;
     const near = around(frames, currentTime, NOW_FRAMES, NOW_S);
     const duration = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : Math.max(currentTime, frames.at(-1)!.at);
     const step = Math.max(1, duration / CHART_STEPS);
-    const throughout = summary.share >= THROUGHOUT_SHARE && seconds >= Math.min(THROUGHOUT_S, THROUGHOUT_SHARE * duration);
-    watched.value = { now: near.length ? valueOf(near) : null, ...summary, throughout, position: Math.round(currentTime / step) * step, duration };
+    watched.value = { now: near.length ? valueOf(near) : null, ...summary, position: Math.round(currentTime / step) * step, duration };
     this.show(video, watched, watched.value);
   }
 
@@ -151,7 +150,7 @@ export class VideoScores {
     const percent = (score: number | null) => (score === null ? null : Math.round(score * 100));
     const shown =
       value && value !== 'pending'
-        ? [value.series.length, percent(value.now), percent(value.share), value.parts.length, value.throughout, value.position, Math.round(value.duration)].join()
+        ? [value.series.length, percent(value.now), percent(value.peak), value.parts.length, value.position, Math.round(value.duration)].join()
         : String(value);
     if (shown === watched.shown) return;
     watched.shown = shown;
@@ -195,14 +194,12 @@ function valueOf(frames: Frame[]): number {
 }
 
 /**
- * A frame gets a warning once at least minFrames of the frames around it give a value from the threshold on. Each frame
- * stands for the time up to halfway to its neighbours, at most HALF_GAP_S on each side, so that dense checks after a
- * jump do not weigh more than the sparse ones while the video plays on. The series holds the value that the current
- * position had at each frame.
+ * A frame gets a warning once at least minFrames of the frames around it give a value from the threshold on. A part
+ * with a warning reaches up to halfway to the neighbouring frames, at most HALF_GAP_S on each side. The series holds
+ * the value that the current position had at each frame.
  */
 function summaryOf(frames: Frame[]): Summary {
-  let watched = 0;
-  let warned = 0;
+  let peak = 0;
   const parts: TimeRange[] = [];
   const series: [number, number][] = frames.map(({ at }) => [at, valueOf(around(frames, at, NOW_FRAMES, NOW_S))]);
   frames.forEach((frame, index) => {
@@ -211,19 +208,15 @@ function summaryOf(frames: Frame[]): Summary {
     const next = index < frames.length - 1 ? (frames[index + 1].at - at) / 2 : Infinity;
     const from = at - Math.min(previous === Infinity ? next : previous, HALF_GAP_S);
     const to = at + Math.min(next === Infinity ? previous : next, HALF_GAP_S);
-    const span = to - from;
-    watched += span;
-    if (!frame.warned) {
-      const near = around(frames, at, config.frames, NEARBY_S);
-      frame.warned = near.length >= config.minFrames && valueOf(near) >= config.threshold;
-    }
-    if (!frame.warned) return;
-    warned += span;
+    const near = around(frames, at, config.frames, NEARBY_S);
+    if (near.length >= config.minFrames) frame.peak = Math.max(frame.peak ?? 0, valueOf(near));
+    peak = Math.max(peak, frame.peak ?? 0);
+    if ((frame.peak ?? 0) < config.threshold) return;
     const last = parts.at(-1);
     if (last && from <= last[1]) last[1] = Math.max(last[1], to);
     else parts.push([Math.max(0, from), to]);
   });
-  return { share: watched ? warned / watched : 0, parts, series, seconds: watched };
+  return { peak, parts, series };
 }
 
 function modelLogit(score: number): number {
