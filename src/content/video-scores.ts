@@ -51,7 +51,9 @@ export class VideoScores {
   private timer = 0;
   private lastCheck = -Infinity;
   private blockedUntil = 0;
-  private checking = false;
+  /** The video whose frame is being scored, and the one whose answer set the pause. */
+  private checking: Watched | null = null;
+  private lastChecked: Watched | null = null;
   level: VideoCheck = 'economical';
 
   constructor(
@@ -74,14 +76,25 @@ export class VideoScores {
   }
 
   unwatch(video: HTMLVideoElement): void {
+    const watched = this.active.get(video);
     this.active.delete(video);
+    if (watched === this.lastChecked) this.release();
     if (!this.active.size) this.stop();
   }
 
   stop(): void {
     this.active.clear();
+    this.release();
     clearInterval(this.timer);
     this.timer = 0;
+  }
+
+  /** A video that is no longer watched neither waits for its answer nor holds back the next one with its pause. */
+  private release(): void {
+    this.checking = null;
+    this.lastChecked = null;
+    this.blockedUntil = 0;
+    this.lastCheck = -Infinity;
   }
 
   private tick(): void {
@@ -111,7 +124,7 @@ export class VideoScores {
   }
 
   private async check(video: HTMLVideoElement, watched: Watched): Promise<void> {
-    this.checking = true;
+    this.checking = this.lastChecked = watched;
     this.lastCheck = performance.now();
     try {
       const at = video.currentTime;
@@ -125,13 +138,13 @@ export class VideoScores {
       }
       if (!watched.value && this.active.get(video) === watched) this.show(video, watched, 'pending');
       const { score, wait } = await this.score(bytes);
-      this.blockedUntil = performance.now() + wait;
+      if (this.lastChecked === watched) this.blockedUntil = performance.now() + wait;
       if (score === null) return;
       insert(watched.frames, { at, logit: modelLogit(score) });
       watched.series = seriesOf(watched.frames);
       if (this.active.get(video) === watched) this.update(video, watched);
     } finally {
-      this.checking = false;
+      if (this.checking === watched) this.checking = null;
     }
   }
 
