@@ -9,6 +9,7 @@ const WASM_LOGIT = -3;
 interface FakeOrt {
   created: number;
   runs: number;
+  videoFlags: number[];
   released: number;
   createError: Error | null;
   createHangs: boolean;
@@ -17,7 +18,7 @@ interface FakeOrt {
   lose: (info: { message: string }) => void;
   env: { wasm: Record<string, unknown>; webgpu: { device?: Promise<{ lost: Promise<{ message: string }> }> } };
   InferenceSession: { create: () => Promise<unknown> };
-  Tensor: new (type: string, data: Float32Array, dims: number[]) => { data: Float32Array };
+  Tensor: new (type: string, data: Float32Array | Uint8Array, dims: number[]) => { data: Float32Array | Uint8Array };
 }
 
 const isSelfTest = (data: Float32Array) => data.length > 1 && data[1] === Math.fround(Math.sin(12.9898) * 2);
@@ -26,6 +27,7 @@ function fakeOrt(logit: number): FakeOrt {
   const ort: FakeOrt = {
     created: 0,
     runs: 0,
+    videoFlags: [],
     released: 0,
     createError: null,
     createHangs: false,
@@ -41,13 +43,15 @@ function fakeOrt(logit: number): FakeOrt {
         const lost = new Promise<{ message: string }>((resolve) => (ort.lose = resolve));
         ort.env.webgpu.device = Promise.resolve({ lost });
         return {
-          inputNames: ['pixel_values'],
+          inputNames: ['pixel_values', 'video'],
           outputNames: ['logits', 'video_logits'],
-          run: async ({ pixel_values: input }: { pixel_values: { data: Float32Array } }) => {
+          run: async ({ pixel_values: input, video }: { pixel_values: { data: Float32Array }; video: { data: Uint8Array } }) => {
             ort.runs++;
+            ort.videoFlags.push(video.data[0]);
             if (ort.runError) throw ort.runError;
             const value = isSelfTest(input.data) ? ort.selfTestLogit : logit;
-            return { logits: { data: new Float32Array([value]) }, video_logits: { data: new Float32Array([value + 1]) } };
+            // as the model's If node: the video branch runs only when asked, else the output is 0
+            return { logits: { data: new Float32Array([value]) }, video_logits: { data: new Float32Array([video.data[0] ? value + 1 : 0]) } };
           },
           release: async () => {
             ort.released++;
@@ -58,7 +62,7 @@ function fakeOrt(logit: number): FakeOrt {
     Tensor: class {
       constructor(
         readonly type: string,
-        readonly data: Float32Array,
+        readonly data: Float32Array | Uint8Array,
         readonly dims: number[],
       ) {}
     },
@@ -227,13 +231,15 @@ describe('fallback while running', () => {
 describe('extra views', () => {
   const unclear = (Math.log(0.7 / 0.3) - config.calibration.bias) / config.calibration.weights[0];
 
-  it('looks at an unclear image again at other sizes, but scores a video frame in one run by the second output', async () => {
+  it('looks at an unclear image again at other sizes without the video branch, but scores a video frame in one run with it', async () => {
     wasm = fakes.current.wasm = fakeOrt(unclear);
     await setup({ platform: 'Linux x86_64' });
     await classifier.scoreImage(image);
     const withViews = wasm.runs;
     expect(withViews).toBeGreaterThan(1);
+    expect(wasm.videoFlags.every((flag) => flag === 0)).toBe(true);
     expect(await classifier.frameLogit(image)).toBeCloseTo(unclear + 1, 5);
     expect(wasm.runs - withViews).toBe(1);
+    expect(wasm.videoFlags.at(-1)).toBe(1);
   });
 });

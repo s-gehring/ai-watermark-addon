@@ -157,10 +157,14 @@ export async function reencodeAsJpeg(image: PixelImage, quality: number): Promis
   return decodeImage(await canvas.convertToBlob({ type: 'image/jpeg', quality }));
 }
 
-async function run(runtime: Runtime, index: number, input: Float32Array): Promise<wasmOrt.InferenceSession.OnnxValueMapType> {
-  const [width, height] = inputShape(config.models[index].input as InputSpec);
+/** Runs a model. Its video branch, behind the bool input `videoInput`, runs only for video frames, so images pay nothing for it. */
+async function run(runtime: Runtime, index: number, input: Float32Array, video = false): Promise<wasmOrt.InferenceSession.OnnxValueMapType> {
+  const model = config.models[index];
+  const [width, height] = inputShape(model.input as InputSpec);
   const { session } = runtime.classifiers[index];
-  return session.run({ [session.inputNames[0]]: new runtime.ort.Tensor('float32', input, [1, 3, height, width]) });
+  const feeds: Record<string, wasmOrt.Tensor> = { [session.inputNames[0]]: new runtime.ort.Tensor('float32', input, [1, 3, height, width]) };
+  if (session.inputNames.includes(model.videoInput)) feeds[model.videoInput] = new runtime.ort.Tensor('bool', new Uint8Array([video ? 1 : 0]), [1]);
+  return session.run(feeds);
 }
 
 async function modelLogit(runtime: Runtime, index: number, input: Float32Array): Promise<number> {
@@ -203,13 +207,13 @@ export async function scoreImage(image: PixelImage): Promise<{ score: number; mo
 }
 
 /**
- * The video logit of a frame: the model's second output, a small head on the features of the same run that was trained on
- * video frames. Frames get no extra views, which on videos did not separate better and cost about as much again.
+ * The video logit of a frame: the model's second output, its last blocks and a head trained on video frames on top of the shared
+ * first blocks. Frames get no extra views, which on videos did not separate better and cost about as much again.
  */
 export async function frameLogit(image: PixelImage): Promise<number> {
   const [model] = config.models;
   return withRuntime(async (runtime) => {
-    const output = await run(runtime, 0, toModelInput(image, model.input as InputSpec));
+    const output = await run(runtime, 0, toModelInput(image, model.input as InputSpec), true);
     return (output[model.videoOutput].data as Float32Array)[0];
   });
 }

@@ -803,7 +803,9 @@ describe('background', () => {
     const session = await ort.InferenceSession.create(`${DIST}/models/${entry.name}/${file}`);
     const [width, height] = inputShape(entry.input as InputSpec);
     const input = new ort.Tensor('float32', selfTestInput(width, height), [1, 3, height, width]);
-    const output = await session.run({ [session.inputNames[0]]: input });
+    const feeds: Record<string, ort.Tensor> = { [session.inputNames[0]]: input };
+    if ('videoInput' in entry && session.inputNames.includes(entry.videoInput)) feeds[entry.videoInput] = new ort.Tensor('bool', new Uint8Array([0]), [1]);
+    const output = await session.run(feeds);
     expect((output[session.outputNames[0]].data as Float32Array)[0]).toBeCloseTo(entry.selfTestLogit, 3);
   });
 

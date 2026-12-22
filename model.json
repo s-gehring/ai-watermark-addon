@@ -8,6 +8,7 @@
       "license": "CC BY-NC 4.0",
       "dtype": "q8",
       "output": "sigmoid",
+      "videoInput": "video",
       "videoOutput": "video_logits",
       "input": {
         "shortestEdge": 440,
