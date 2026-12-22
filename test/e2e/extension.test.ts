@@ -1100,7 +1100,7 @@ describe('add-on whose model runs get no answer until the worker runs on WASM', 
       await firefoxDriver().installAddon(DIST, true);
     }
     rmSync(hanging, { recursive: true, force: true });
-  });
+  }, 60_000);
 
   it('stays awake until the hanging run is given up and checks its image and the waiting ones on WASM', async () => {
     await driver.get(`${origin}/next?hanging=1`);
