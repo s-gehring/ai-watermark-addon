@@ -2,7 +2,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PixelImage } from '../../src/background/preprocess';
 import type { FrameRequest, WorkerCommand, WorkerRequest, WorkerResponse } from '../../src/background/worker';
 
-const classifier = vi.hoisted(() => ({ activeBackend: () => 'wasm', decodeImage: vi.fn(), reencodeAsJpeg: vi.fn(), scoreImage: vi.fn(), warmUp: vi.fn() }));
+const classifier = vi.hoisted(() => ({ activeBackend: () => 'wasm', decodeImage: vi.fn(), frameLogit: vi.fn(), reencodeAsJpeg: vi.fn(), scoreImage: vi.fn(), warmUp: vi.fn() }));
 const synthid = vi.hoisted(() => ({ detectSynthId: vi.fn(), searchCroppedSynthId: vi.fn() }));
 const noMark = vi.hoisted(() => () => null);
 const invisible = vi.hoisted(() => ({ detectInvisibleWatermark: vi.fn() }));
@@ -123,16 +123,17 @@ describe('worker', () => {
     expect(classifier.decodeImage).not.toHaveBeenCalled();
   });
 
-  it('scores a video frame without the other checks and reports how long that took, without the time the model needs to load', async () => {
+  it('scores a video frame by its video logit without the other checks and reports how long that took, without the time the model needs to load', async () => {
     const now = vi.spyOn(performance, 'now').mockReturnValue(0);
     classifier.warmUp.mockImplementationOnce(async () => void now.mockReturnValue(5000));
-    classifier.scoreImage.mockImplementationOnce(async () => {
+    classifier.frameLogit.mockImplementationOnce(async () => {
       now.mockReturnValue(5200);
-      return { score: 0.98, models: [0.98] };
+      return 4.2;
     });
     const id = nextId++;
     scope.onmessage!({ data: { id, frame: encoded(1280, 720), task: 'score' } });
-    await vi.waitFor(() => expect(answers()).toEqual([{ id, score: 0.98, ms: 200, backend: 'wasm' }]));
+    await vi.waitFor(() => expect(answers()).toEqual([{ id, logit: 4.2, ms: 200, backend: 'wasm' }]));
+    expect(classifier.scoreImage).not.toHaveBeenCalled();
     expect(marks.detectVideoMark).not.toHaveBeenCalled();
     expect(synthid.detectSynthId).not.toHaveBeenCalled();
     now.mockRestore();
@@ -140,10 +141,10 @@ describe('worker', () => {
 
   it('answers a video frame without a score when it is too small or the model fails', async () => {
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
-    classifier.scoreImage.mockRejectedValueOnce(new Error('broken model'));
+    classifier.frameLogit.mockRejectedValueOnce(new Error('broken model'));
     for (const size of [[16, 16], [1280, 720]] as const) scope.onmessage!({ data: { id: nextId++, frame: encoded(size[0], size[1]), task: 'score' } });
     await vi.waitFor(() => expect(answers()).toHaveLength(2));
-    expect(answers().map((answer) => 'score' in answer && answer.score)).toEqual([null, null]);
+    expect(answers().map((answer) => 'logit' in answer && answer.logit)).toEqual([null, null]);
     expect(logged).toHaveBeenCalledTimes(1);
     logged.mockRestore();
   });

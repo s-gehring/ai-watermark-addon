@@ -110,7 +110,7 @@ export async function markInFrame(frame: EncodedImage): Promise<WatermarkScheme 
 export async function scoreFrame(frame: EncodedImage): Promise<TimedScore> {
   await stalledBefore;
   const answer = await ask<Answer>({ id: nextId++, frame, task: 'score' }, [frame.bytes]);
-  return typeof answer === 'object' && 'ms' in answer ? answer : { score: null, ms: 0 };
+  return typeof answer === 'object' && 'ms' in answer ? answer : { logit: null, ms: 0 };
 }
 
 export async function prepare(image: EncodedImage, original: EncodedImage | null, checks: Checks): Promise<Verdict | HeldImage | Lost> {

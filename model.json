@@ -4,10 +4,12 @@
       "name": "detectra-openfake",
       "label": "Detectra (OpenFake)",
       "repo": "s-gehring/detectra-openfake",
-      "revision": "c84565e5bf8969d95908e12844f551e77ae87105",
+      "revision": "916ddd18762927716bae1169f5236146db2685b3",
       "license": "CC BY-NC 4.0",
       "dtype": "q8",
       "output": "sigmoid",
+      "videoInput": "video",
+      "videoOutput": "video_logits",
       "input": {
         "shortestEdge": 440,
         "crop": 384,
@@ -17,7 +19,7 @@
       },
       "selfTestLogit": -3.22754,
       "files": {
-        "model.onnx": "b5bd0fd699469b721b00f6a5626a2616b2b0a34283eece124d90451147ab7fc6"
+        "model.onnx": "7a118000a0d30532da5a1c74b7919b1625cbcccce5a53ea728b03c257b9621f2"
       }
     }
   ],
@@ -32,8 +34,8 @@
   "video": {
     "minFrames": 4,
     "minShortSide": 360,
-    "weight": 0.491,
-    "bias": -0.834,
+    "weight": 0.5732,
+    "bias": -0.1443,
     "shrinkage": 0.4,
     "threshold": 0.9,
     "aiFrom": 0.97

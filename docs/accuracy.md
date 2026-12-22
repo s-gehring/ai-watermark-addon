@@ -137,17 +137,18 @@ Measured with a script over the 4,906 images of the model measurement and the 2,
 - **Instagram:** checked logged out in Chrome with the built add-on (2026-12-18): a reel with the label got the badge in German, English and Japanese, two reels without it did not. On Facebook the logged-out reel page shows no label, and the logged-in view is not checked.
 - **Sora logo:** found in 17 of 24 YouTube videos from searches for Sora videos (20 frames per video, read in Chrome as the add-on reads them). Of the other 7, one shows the logo too briefly, in 6 no logo was seen in a look at one frame each. No hit in 44 other YouTube videos (vlogs, football, nature, news, cooking, travel; 772 frames) and in 3,818 real images, where the highest score was 0.63; a hit needs 0.7 in two frames. The search takes about 0.1 s per frame.
 - **Checked on real pages** (Chrome with the built add-on, 2026-12-12): a labeled YouTube video, a labeled Short and a labeled TikTok video got the badge. The videos opened after them, a video with only the dubbing notice and an unlabeled TikTok video did not.
-- **AI score:** measured on YouTube videos, read in Chrome, with the running value over up to eight frames and the warning from 90 %. The calibration and the limit were picked on these videos. The real videos were published before 2022.
+- **AI score:** measured on YouTube videos, read in Chrome as the add-on reads them: how many reach the badge's value of 90 % ("AI?") or 97 % ("AI") at some position. The output for video frames was chosen by cross validation over its training videos and calibrated on frames of held-out clips, not on these videos. The real videos were published before 2022, except the recent ones.
 
-  | | with a warning |
-  |---|---|
-  | AI videos, first 24 seconds | 24 of 53 |
-  | tutorials and other videos that only partly show AI footage, first 24 seconds | 11 of 51 |
-  | real videos, first 24 seconds | 3 of 86 |
-  | real videos of 3 to 60 minutes, five sections each | 5 of 51 (6 of 254 sections) |
+  | | from 90 % | from 97 % |
+  |---|---|---|
+  | AI videos, first 24 seconds | 38 of 53 | 22 of 53 |
+  | tutorials and other videos that only partly show AI footage, first 24 seconds | 22 of 51 | 15 of 51 |
+  | real videos, first 24 seconds | 0 of 86 | 0 of 86 |
+  | real videos of 3 to 60 minutes, five sections each | 0 of 51 | 0 of 51 |
+  | recent real videos (December 2026), 9 frames each | 0 of 47 | 0 of 47 |
 
-  Half of the AI videos show at least 73 % after the first frame and 83 % after eight frames, half of the real ones at most 31 % and 25 %. Three of the five long real videos with a false warning are animated short films.
-- **Load of the AI score** (whole browser while a 720p video plays, M4 Pro): in Firefox on WASM about 10 % of a CPU core with the economical and 42 % with the thorough setting, in Chrome on WebGPU about 5 % and 9 % of a core and 7 and 21 points more GPU utilization.
+  Half of the AI videos show at least 90 % after the first frame and 95 % after four frames, half of the real ones at most 30 % and 20 %. Music videos made of heavily graded AI footage with lyrics, typography and grain are recognized only in parts: in 12 films with the character Claudia, 36 % of the positions reach 90 %, from at most 2 % in three films to 96 % in one.
+- **Load of the AI score** (whole browser while a 720p video plays, M4 Pro): in Firefox on WASM about 10 % of a CPU core with the economical and 47 % with the thorough setting, in Chrome on WebGPU about 4 % and 7 % of a core and 11 and 36 points more GPU utilization. A video frame takes about a third longer than an image (about 1 s on WASM, 0.1 s on WebGPU); where the time limit applies, as on WASM, frames are scored further apart instead of costing more.
 
 ### Limitations
 

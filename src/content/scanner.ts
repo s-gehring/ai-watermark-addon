@@ -383,7 +383,7 @@ async function markInFrame(bytes: ArrayBuffer): Promise<WatermarkScheme | null> 
 async function scoreFrame(bytes: ArrayBuffer): Promise<FrameScore> {
   const request: BackgroundRequest = { type: 'video-score', bytes };
   const answer = (await browser.runtime.sendMessage(request).catch(() => undefined)) as FrameScore | undefined;
-  return answer ?? { score: null, wait: FRAME_RETRY_MS };
+  return answer ?? { logit: null, wait: FRAME_RETRY_MS };
 }
 
 function isDirectFile(url: string): boolean {
