@@ -1,6 +1,7 @@
 import type { VideoPlatform } from '../shared/messages';
+import { labelledVideos, YOUTUBE_AI_ARTICLE } from './youtube-notice';
 
-const YOUTUBE_AI_NOTICE = 'how-this-was-made-section-view-model a[href*="support.google.com/youtube/answer/15447836"]';
+const YOUTUBE_AI_NOTICE = `how-this-was-made-section-view-model a[href*="${YOUTUBE_AI_ARTICLE}"]`;
 const TIKTOK_AI_TAG = '[data-e2e="aigc-tag"]';
 
 // The label that Instagram and Facebook show on AI content, in the languages of both sites (logged out, 2026-12-18).
@@ -37,7 +38,8 @@ function youtubeLabel(video: Element): boolean {
   const page = video.closest('ytd-watch-flexy, ytd-shorts');
   const shown = page?.getAttribute('video-id');
   if (shown && !location.href.includes(shown)) return false;
-  return !!page?.querySelector(YOUTUBE_AI_NOTICE);
+  // the page draws the notice only on some loads, so the page script also reads it from the page's data
+  return !!page?.querySelector(YOUTUBE_AI_NOTICE) || (!!shown && labelledVideos(document.documentElement).includes(shown));
 }
 
 function knownMetaLabels(): Set<string> {
