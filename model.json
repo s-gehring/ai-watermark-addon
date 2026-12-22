@@ -19,7 +19,7 @@
       },
       "selfTestLogit": -3.22754,
       "files": {
-        "model.onnx": "ac3c9999c19c7112f5122f5541e3697cb67203a5b499025efac6b5ff456b6725"
+        "model.onnx": "7a118000a0d30532da5a1c74b7919b1625cbcccce5a53ea728b03c257b9621f2"
       }
     }
   ],
@@ -34,8 +34,8 @@
   "video": {
     "minFrames": 4,
     "minShortSide": 360,
-    "weight": 0.5459,
-    "bias": -0.0398,
+    "weight": 0.5732,
+    "bias": -0.1443,
     "shrinkage": 0.4,
     "threshold": 0.9,
     "aiFrom": 0.97
