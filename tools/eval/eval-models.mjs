@@ -145,7 +145,9 @@ async function sessionScorer(path, m, id2label) {
   });
   const [width, height] = inputShape(m.input);
   const run = async (data) => {
-    const output = await session.run({ [session.inputNames[0]]: new ort.Tensor('float32', data, [1, 3, height, width]) });
+    const feeds = { [session.inputNames[0]]: new ort.Tensor('float32', data, [1, 3, height, width]) };
+    if (session.inputNames.includes(m.videoInput)) feeds[m.videoInput] = new ort.Tensor('bool', new Uint8Array([0]), [1]);
+    const output = await session.run(feeds);
     return aiLogit(output[session.outputNames[0]].data, m.output, id2label);
   };
   return {
@@ -498,7 +500,7 @@ function thresholdForFpr(realProbabilities, fpr) {
 const pct = (v) => `${(v * 100).toFixed(1)}%`;
 const cell = (s, width = 20) => String(s).padEnd(width);
 
-function report(rows, threshold, possibleFrom) {
+function report(rows, threshold, lowerBounds) {
   const conditions = Object.keys(CONDITIONS);
   const by = (filter) => Object.fromEntries(conditions.map((k) => [k, rows.filter((s) => s.condition === k && filter(s))]));
   const line = (name, values) => console.log(cell(name, 34) + values.map((v) => cell(v)).join(''));
@@ -513,7 +515,7 @@ function report(rows, threshold, possibleFrom) {
   };
   const model = rate((s) => s.p >= threshold);
   const addon = rate((s) => s.p >= threshold || s.check);
-  const possible = rate((s) => s.p >= possibleFrom && s.p < threshold && !s.check);
+  const tiers = lowerBounds.filter((from) => from < threshold).map((from) => [from, rate((s) => s.p >= from && s.p < threshold && !s.check)]);
   const largePhotos = `photos ≥ ${LARGE_SHORT_SIDE} px`;
   line('', conditions);
 
@@ -525,7 +527,7 @@ function report(rows, threshold, possibleFrom) {
   for (const fpr of [0.005, 0.01, 0.02]) {
     each(`detected @ ${pct(fpr)} flagged`, photos, (g) => pct(tprAtFpr(ps(g, true), ps(g, false), fpr)));
   }
-  for (const t of [...new Set([0.5, 0.7, 0.8, 0.9, threshold, 0.97])].sort()) {
+  for (const t of [...new Set([0.5, 0.7, 0.8, 0.9, 0.95, 0.97, 0.98, 0.99, threshold])].sort()) {
     const at = (g, fake) => ps(g, fake).filter((p) => p >= t).length / ps(g, fake).length;
     each(`detected / flagged @ ${t}`, photos, (g) => `${pct(at(g, true))} / ${pct(at(g, false))}`);
   }
@@ -550,8 +552,8 @@ function report(rows, threshold, possibleFrom) {
     each('  check hits on real images', by((s) => s.split === 'test' && !s.fake), (g) => `${g.filter((s) => s.check).length}/${g.length}`);
   }
 
-  if (possibleFrom < threshold) {
-    console.log(`second badge tier, score ${possibleFrom} to below ${threshold}${withChecks ? ' without a metadata or watermark hit' : ''}:`);
+  for (const [from, possible] of tiers) {
+    console.log(`second badge tier, score ${from} to below ${threshold}${withChecks ? ' without a metadata or watermark hit' : ''}:`);
     for (const g of fakeGroups) each(`  AI ${g}`, fake[g], possible);
     each('  AI (pooled)', by((s) => s.split === 'test' && s.fake), possible);
     for (const [source, group] of realBySource) each(`  real ${source}`, group, possible);
@@ -579,10 +581,10 @@ function report(rows, threshold, possibleFrom) {
     each('  flagged', other, model);
     const largeOther = by((s) => s.split === 'heldout' && s.group === g && !s.fake && s.large);
     each(`  flagged ≥ ${LARGE_SHORT_SIDE} px (n=${count(largeOther)})`, largeOther, model);
-    if (possibleFrom < threshold) {
-      each('  second badge tier AI', ai, possible);
-      each('  second badge tier real', other, possible);
-      each(`  second badge tier real ≥ ${LARGE_SHORT_SIDE} px`, largeOther, possible);
+    for (const [from, possible] of tiers) {
+      each(`  tier from ${from}, AI`, ai, possible);
+      each(`  tier from ${from}, real`, other, possible);
+      each(`  tier from ${from}, real ≥ ${LARGE_SHORT_SIDE} px`, largeOther, possible);
     }
     if (!withChecks) continue;
     each('  detected with checks', ai, addon);
@@ -613,5 +615,5 @@ for (const c of CANDIDATES) {
   console.log(`\n${c.label}${ms === null ? '' : ` | ${ms.toFixed(0)} ms/img`}`);
   const target = `${pct(TARGET_FPR)} flagged photos${c.members.length > 1 ? ` and at most ${pct(ART_LIMIT)} flagged paintings` : ''} on ${CALIBRATION_CONDITIONS.join(', ')}`;
   console.log(`calibration ${JSON.stringify(calibration)} threshold ${threshold}${fitted ? ` (fitted for ${target})` : ' (model.json)'}`);
-  report(reported, threshold, c.config?.possibleThreshold ?? threshold);
+  report(reported, threshold, c.config ? [c.config.possibleThreshold, c.config.possibleThresholdLow] : []);
 }
