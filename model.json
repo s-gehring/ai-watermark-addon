@@ -4,7 +4,7 @@
       "name": "detectra-openfake",
       "label": "Detectra (OpenFake)",
       "repo": "s-gehring/detectra-openfake",
-      "revision": "pending-upload",
+      "revision": "a3da31d2ee3c45627c33e0a500f292592fb44f64",
       "license": "CC BY-NC 4.0",
       "dtype": "q8",
       "output": "sigmoid",
