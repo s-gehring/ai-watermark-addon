@@ -10,9 +10,25 @@ Measured with `npm run eval` on 4,906 images. One half is used for calibration, 
 - **real photos:** 943 from OpenFake (ImageNet, DOCCI), 375 from photography subreddits (OpenFake Reddit test set), 1,000 from [COCO](https://huggingface.co/datasets/detection-datasets/coco) and 600 YouTube video thumbnails from the [AudioSet](https://research.google.com/audioset/) eval set (uploaded until early 2017, 300 with and 300 without music), cropped to 16:9 the way YouTube shows them in lists
 - **graphics and art:** 300 charts from [ChartQA](https://huggingface.co/datasets/HuggingFaceM4/ChartQA), 300 paintings from [WikiArt](https://huggingface.co/datasets/huggan/wikiart) and 300 paintings from the [Cleveland Museum of Art Open Access](https://openaccess-api.clevelandart.org/) collection (CC0)
 
-Every image is scored five times: as the original file, the way images typically arrive on web pages (downscaled to at most 1280 px or 800 px and saved as JPEG with quality 80 or 75), and as a thumbnail (shorter side downscaled to 400 px or 300 px, JPEG with quality 80). The calibration is fitted on one half, and the default threshold of 95 % flags at most 1 % of that half's real photos under web conditions (1280 px and 800 px).
+Every image is scored five times: as the original file, the way images typically arrive on web pages (downscaled to at most 1280 px or 800 px and saved as JPEG with quality 80 or 75), and as a thumbnail (shorter side downscaled to 400 px or 300 px, JPEG with quality 80). The calibration is fitted on one half, and a score of 95 %, where the weaker "AI?" badge starts, flags at most 1 % of that half's real photos under web conditions (1280 px and 800 px). The "AI" badge starts at 98 %.
 
-At the default threshold of 95 %:
+At the default threshold of 98 % (badge "AI"):
+
+| | Original file | Web 1280 px | Web 800 px | Thumbnail 400 px | Thumbnail 300 px |
+|---|---|---|---|---|---|
+| AI images detected (OpenFake) | 72 % | 64 % | 58 % | 44 % | 43 % |
+| AI images detected (Reddit) | 67 % | 64 % | 49 % | 47 % | 49 % |
+| AI images detected (newer generators) | 86 % | 58 % | 48 % | 34 % | 31 % |
+| real photos flagged (all) | 0.3 % | 0.1 % | 0.1 % | 0 % | 0 % |
+| real photos flagged (shorter side of 440 px or more) | 0.7 % | 0.3 % | 0.2 % | 0 % | 0 % |
+| real photos flagged (photography subreddits) | 0.5 % | 0 % | 0 % | 0 % | 0 % |
+| real photos flagged (DOCCI camera photos) | 1.9 % | 1.3 % | 0.6 % | 0 % | 0 % |
+| YouTube thumbnails flagged | 0 % | 0 % | 0 % | 0 % | 0 % |
+| paintings flagged (Cleveland Museum of Art) | 0 % | 0 % | 0 % | 0 % | 0 % |
+| paintings flagged (WikiArt) | 0.7 % | 0.7 % | 0.7 % | 0 % | 0.7 % |
+| charts flagged | 0 % | 0 % | 0 % | 0 % | 0 % |
+
+From a score of 95 % on (badge "AI?" or "AI"):
 
 | | Original file | Web 1280 px | Web 800 px | Thumbnail 400 px | Thumbnail 300 px |
 |---|---|---|---|---|---|
@@ -30,7 +46,9 @@ At the default threshold of 95 %:
 
 Nearly all AI images of the measurement are large (1,085 of 1,088 have a shorter side of 440 px or more, the size the model looks at), but only 607 of the 1,453 measured photos are, so the rate for all photos is mostly a rate for small photos. The row for large photos compares like with like.
 
-The weaker "AI?" badge is an option that is off by default. Switched on, it marks images that score from 80 % up to the threshold and have no metadata or watermark hit. At the default threshold these are:
+Modern real images are flagged more often than this mix suggests, because more than half of its photos are small. Of 3,353 modern real images (DOCCI, photography subreddits, news photos, WikiArt and the real images of ten spot-the-AI quizzes), 1.5 %, 1.1 % and 0.7 % get the "AI" badge (original file, 1280 px, 800 px) and 4.7 %, 3.1 % and 1.6 % one of the two badges.
+
+An option starts the "AI?" badge at 80 % instead of 95 %. Without a metadata or watermark hit, it then also marks:
 
 | | Original file | Web 1280 px | Web 800 px | Thumbnail 400 px | Thumbnail 300 px |
 |---|---|---|---|---|---|
@@ -43,15 +61,15 @@ The weaker "AI?" badge is an option that is off by default. Switched on, it mark
 | WildAIGC-Bench V3, AI images | 21 % | 20 % | 19 % | 20 % | 16 % |
 | WildAIGC-Bench V3, real photos | 10.0 % | 8.9 % | 4.4 % | 3.3 % | 5.0 % |
 
-Together with the metadata and watermark checks, the add-on marks 90 %, 77 % and 67 % of the OpenFake images (original file, 1280 px, 800 px), 81 %, 78 % and 66 % of the Reddit images and 100 %, 83 % and 74 % of the images from newer generators. On thumbnails the checks add about 1 percentage point at most. They flag one real image, the Reddit photo described under SynthID. The 150 Gemini images are also template images of the Google SynthID check, so each of them is checked with templates built without it; the GPT-Image 2 images all have one output size (1254 × 1254).
+Together with the metadata and watermark checks, 85 %, 67 % and 59 % of the OpenFake images (original file, 1280 px, 800 px), 75 %, 72 % and 54 % of the Reddit images and 100 %, 78 % and 61 % of the images from newer generators get the "AI" badge. Including the "AI?" badge it is 90 %, 77 % and 67 %, 81 %, 78 % and 66 %, and 100 %, 83 % and 74 %. On thumbnails the checks add about 1 percentage point at most. They flag one real image, the Reddit photo described under SynthID. The 150 Gemini images are also template images of the Google SynthID check, so each of them is checked with templates built without it; the GPT-Image 2 images all have one output size (1254 × 1254).
 
-On [WildAIGC-Bench](https://huggingface.co/datasets/yuzj1997yzj/WildAIGC-Bench) V3, 600 AI-generated or AI-edited images that circulated with news events and online claims and 638 real photos from news reporting, the model detects 33 % of the AI images as found, 27 % at 1280 px and 19 % at 800 px (38 %, 33 % and 22 % with the checks) and flags 4.1 %, 2.5 % and 0.9 % of the real photos. These images are used for this measurement only, never for calibration, the threshold or choosing a model.
+On [WildAIGC-Bench](https://huggingface.co/datasets/yuzj1997yzj/WildAIGC-Bench) V3, 600 AI-generated or AI-edited images that circulated with news events and online claims and 638 real photos from news reporting, the model detects 20 % of the AI images as found, 15 % at 1280 px and 13 % at 800 px (27 %, 22 % and 15 % with the checks) and flags 1.6 %, 0.6 % and 0 % of the real photos. From 95 % on it is 33 %, 27 % and 19 % (38 %, 33 % and 22 % with the checks) and 4.1 %, 2.5 % and 0.9 %. These images are used for this measurement only, never for calibration, the threshold or choosing a model.
 
-On 2,320 further images that are neither in the training data nor in this measurement (GPT-Image 2 and other OpenAI images from six Hugging Face datasets, Gemini and OpenAI images from Wikimedia Commons, further OpenFake test images, ImageNet and DOCCI photos), it detects 64 % and 53 % of the AI images under web conditions (1280 px and 800 px) and flags 1.1 % and 0.5 % of the photos.
+On 2,320 further images that are neither in the training data nor in this measurement (GPT-Image 2 and other OpenAI images from six Hugging Face datasets, Gemini and OpenAI images from Wikimedia Commons, further OpenFake test images, ImageNet and DOCCI photos), it detects 49 % and 38 % of the AI images under web conditions (1280 px and 800 px) and flags 0.2 % and 0.3 % of the photos; from 95 % on it is 64 % and 53 %, and 1.1 % and 0.5 %.
 
-Saved as WebP instead (1280 px with quality 80, 800 px with quality 75 or 60, shorter edge 360 px with quality 80), the measurement's AI images are detected at 65 % (further images: 55 %), photos are flagged at 0.6 % (0.9 %) and paintings at 3.2 %. The add-on re-encodes lossy WebP files without transparency as JPEG with quality 89 before scoring them. Scored directly, WebP photos and paintings get much higher scores than the same images as JPEG (photos flagged at 1.9 % and 1.7 %, paintings at 5.4 %). The re-encoded files also separate AI images from photos better: for seven of the eight combinations of WebP setting and image set the AUC is higher (by up to 0.01).
+Saved as WebP instead (1280 px with quality 80, 800 px with quality 75 or 60, shorter edge 360 px with quality 80), 65 % of the measurement's AI images score 95 % or more (further images: 55 %), as do 0.6 % (0.9 %) of the photos and 3.2 % of the paintings. The add-on re-encodes lossy WebP files without transparency as JPEG with quality 89 before scoring them. Scored directly, WebP photos and paintings get much higher scores than the same images as JPEG (1.9 % and 1.7 % of the photos and 5.4 % of the paintings reach 95 %). The re-encoded files also separate AI images from photos better: for seven of the eight combinations of WebP setting and image set the AUC is higher (by up to 0.01).
 
-Small images, measured on the 305 AI images, 463 photos and 151 WikiArt paintings of the test half with a shorter side of at least 440 px: downscaled to a shorter side of 300 or 400 px (JPEG 80), 44 % and 50 % of the AI images are detected, no more than 0.2 % of the photos and 1.3 % of the paintings are flagged. If the page offers a larger file, the add-on scores that file instead, reduced to 800 px and re-encoded as JPEG 80. With the 1280 px web version or the original as the larger file this detects 62 % and 65 % and flags 0.4 % of the photos and 3.3 % and 4.0 % of the paintings.
+Small images, measured on the 305 AI images, 463 photos and 151 WikiArt paintings of the test half with a shorter side of at least 440 px: downscaled to a shorter side of 300 or 400 px (JPEG 80), 44 % and 50 % of the AI images, no more than 0.2 % of the photos and 1.3 % of the paintings score 95 % or more. If the page offers a larger file, the add-on scores that file instead, reduced to 800 px and re-encoded as JPEG 80. With the 1280 px web version or the original as the larger file it is 62 % and 65 % of the AI images, 0.4 % of the photos and 3.3 % and 4.0 % of the paintings.
 
 Other thresholds (web 1280 px, all AI images against real photos):
 
@@ -59,10 +77,12 @@ Other thresholds (web 1280 px, all AI images against real photos):
 |---|---|---|
 | 50 % | 89 % | 7.7 % |
 | 70 % | 86 % | 4.7 % |
-| 80 % | 84 % | 3.1 % |
+| 80 % ("AI?" as an option) | 84 % | 3.1 % |
 | 90 % | 78 % | 1.5 % |
-| **95 % (default)** | **72 %** | **0.7 %** |
-| 97 % | 63 % | 0.4 % |
+| 95 % ("AI?") | 72 % | 0.7 % |
+| 97 % | 66 % | 0.4 % |
+| **98 % (default)** | **60 %** | **0.1 %** |
+| 99 % | 47 % | 0 % |
 
 Comparison with other local models under web conditions (1280 px and 800 px), AI images detected at exactly 1 % flagged photos:
 
@@ -81,14 +101,14 @@ The SigLIP detector often considers YouTube video thumbnails AI-generated, inclu
 
 ### Limitations
 
-- The badge is a hint, not proof. The default threshold is tuned for few false positives; in exchange, about 30 % of the AI images without metadata or watermark stay unmarked under web conditions. To catch more, lower the threshold in the settings and accept more false positives.
-- The optional "AI?" badge is a much weaker hint than the AI badge and therefore off by default. At 1280 px it appears on 8 % of the measurement's AI images and on 4.8 % of the large photos, three times as many photos as the AI badge flags. Among the news images of WildAIGC-Bench it appears on 20 % of the AI images and on 8.9 % of the real photos. It suits pages where a large share of the images is AI-generated.
-- The model is weaker on the newest generators. Under web conditions (1280 px) it finds 69 of 78 FLUX.2 images, 53 of 70 GPT-Image 2 images, 32 of 73 Qwen-Image 2.1 images and 63 of 85 Gemini images; Community Forensics found 14 to 18 % of these, but only 1 to 3 of the Gemini images. As original files it detects 91 %, so compression costs particularly much here. Gemini images are additionally found by the SynthID check.
-- Heavily edited photos from photography subreddits are flagged at up to 3 %, camera photos from DOCCI at up to 4 % under web conditions and YouTube thumbnails at up to 1 %. 3D renderings are not in the test set.
-- The fine-tuning uses public domain artworks from the Met as negatives, mostly from before 1900. The paintings from the Cleveland Museum of Art are similar and are not flagged, WikiArt contains more modern and abstract art and is flagged at 3 to 6 % under web conditions. Detectra, the base model, was itself trained with WikiArt paintings.
+- The badge is a hint, not proof. The default threshold is tuned for few false positives; in exchange, about 45 % of the AI images without metadata or watermark get no "AI" badge under web conditions, and about 30 % get no badge at all. To catch more, lower the threshold in the settings and accept more false positives.
+- The "AI?" badge is a weaker hint than the "AI" badge. At 1280 px it appears on 7 % of the measurement's AI images and on 1.3 % of the large photos, four times as many photos as the "AI" badge flags. Started at 80 %, it also marks another 8 % of the AI images and 4.8 % of the large photos, and among the news images of WildAIGC-Bench 20 % of the AI images and 8.9 % of the real photos. That option suits pages where a large share of the images is AI-generated.
+- The model is weaker on the newest generators. Under web conditions (1280 px) 61 of 78 FLUX.2 images, 43 of 70 GPT-Image 2 images, 26 of 73 Qwen-Image 2.1 images and 46 of 85 Gemini images get the "AI" badge, and 69, 53, 32 and 63 score 95 % or more; Community Forensics found 14 to 18 % of these, but only 1 to 3 of the Gemini images. As original files it detects 86 %, so compression costs particularly much here. Gemini images are additionally found by the SynthID check.
+- Up to 3 % of the heavily edited photos from photography subreddits, up to 4 % of the camera photos from DOCCI under web conditions and up to 1 % of the YouTube thumbnails get a badge, most of them "AI?". 3D renderings are not in the test set.
+- The fine-tuning uses public domain artworks from the Met as negatives, mostly from before 1900. The paintings from the Cleveland Museum of Art are similar and are not flagged, WikiArt contains more modern and abstract art, and 3 to 6 % of it gets a badge under web conditions, most of it "AI?". Detectra, the base model, was itself trained with WikiArt paintings.
 - The fine-tuning uses the OpenFake train split, COCO train, Met artworks and self-generated images, none of which appear in the measurement. The train split contains some of the newest generators measured here or their siblings (FLUX.2 dev and klein 4B, Qwen-Image, and 1,095 images from Nano Banana 2, which is Gemini 3.1 Flash Image), but other images and prompts. The self-generated images come from FLUX.2 klein, Qwen-Image 2.1 and Z-Image, also with other prompts. The measurement uses the test split with other generators and other photo sources (ImageNet and DOCCI instead of LAION and Pexels). The checkpoint was, however, selected based on this measurement (out of a few variants), so the numbers are slightly optimistic. On the independent images above it detects about as many.
-- Compression and downscaling cost detection (AUC 0.99 as original files, 0.97–0.98 under web conditions, 0.95–0.97 as thumbnails). As thumbnails, about half of the AI images are detected.
-- Images that circulate on news sites and social media are much harder than the measurement's own AI images: the model detects a third of them (see WildAIGC-Bench above), and flags 4 % of the real news photos as found.
+- Compression and downscaling cost detection (AUC 0.99 as original files, 0.97–0.98 under web conditions, 0.95–0.97 as thumbnails). As thumbnails, 37 to 39 % of the AI images are detected, and about half score 95 % or more.
+- Images that circulate on news sites and social media are much harder than the measurement's own AI images: the model detects a fifth of them as found and flags 1.6 % of the real news photos (see WildAIGC-Bench above).
 - Calibration and measurement use separate images but the same sources; the threshold also uses the measured photos. Sites with a different image mix or their own compression may differ.
 
 ## Platform labels
