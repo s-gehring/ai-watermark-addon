@@ -10,7 +10,7 @@ let savedTimer = 0;
 
 function showThreshold(percent: number): void {
   thresholdValue.value = `${percent} %`;
-  field<HTMLInputElement>('showPossible').disabled = percent <= model.possibleThreshold * 100;
+  field<HTMLInputElement>('showPossible').disabled = percent <= model.possibleThresholdLow * 100;
 }
 
 function render(settings: Settings): void {
@@ -47,6 +47,7 @@ async function save(): Promise<void> {
 
 localize();
 document.getElementById('showPossibleLabel')!.textContent = browser.i18n.getMessage('optionsShowPossible', [
+  `${Math.round(model.possibleThresholdLow * 100)} %`,
   `${Math.round(model.possibleThreshold * 100)} %`,
 ]);
 void loadSettings().then(render);

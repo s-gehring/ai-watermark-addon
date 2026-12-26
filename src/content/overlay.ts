@@ -509,7 +509,7 @@ function aiLabel(verdict: OkVerdict, showScore: boolean, label = 'AI'): Document
   if (verdict.source === 'synthid' || verdict.source === 'watermark') detail = browser.i18n.getMessage('badgeWatermark');
   else if (verdict.source === 'platform') detail = PLATFORM_NAMES[verdict.platform];
   else if (verdict.source === 'metadata') detail = browser.i18n.getMessage('badgeMetadata');
-  else if (showScore) detail = `${Math.round(verdict.score * 100)} %`;
+  else if (showScore) detail = wholePercent(verdict.score);
   if (detail) {
     const span = document.createElement('span');
     span.className = 'score';
@@ -611,7 +611,7 @@ function checkList({ kind, verdict }: ScoredState, options: DisplayOptions): HTM
   if (verdict.source === 'frames') {
     const note = text('div', 'note', message('detailsVideoNote', [percent(model.video.threshold), percent(model.video.aiFrom)]));
     const list = text('ul', 'checks');
-    const value = row(message('detailsModels'), kind === 'ai' ? 'hit' : kind === 'possible' ? 'maybe' : 'off', `${Math.round(verdict.score * 100)} %`, note);
+    const value = row(message('detailsModels'), kind === 'ai' ? 'hit' : kind === 'possible' ? 'maybe' : 'off', wholePercent(verdict.score), note);
     list.append(metadata, row(message('detailsWatermark'), 'off', message('detailsSkipped')), value);
     return list;
   }
@@ -680,6 +680,11 @@ function text(tag: string, className = '', content = ''): HTMLElement {
 }
 
 let percentFormat: Intl.NumberFormat | null = null;
+
+/** Rounded down, so an "AI?" badge never shows the number at which "AI" starts. */
+function wholePercent(value: number): string {
+  return `${Math.floor(value * 100)} %`;
+}
 
 function percent(value: number): string {
   percentFormat ??= new Intl.NumberFormat(browser.i18n.getUILanguage(), { style: 'percent', maximumFractionDigits: 1 });

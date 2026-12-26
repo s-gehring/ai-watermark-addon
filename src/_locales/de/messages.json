@@ -49,7 +49,7 @@
   "optionsVideoHint": { "message": "Bewertet Einzelbilder, während ein Video läuft, und zeigt den AI-Score im Badge. Gründlich prüft öfter und bemerkt kurze AI-Szenen dadurch eher." },
   "optionsShowVideoChart": { "message": "Verlauf des AI-Werts über die Laufzeit im Video-Badge zeigen" },
   "optionsIncludeBackgrounds": { "message": "Auch CSS-Hintergrundbilder prüfen" },
-  "optionsShowPossible": { "message": "Bilder mit einem Score zwischen $1 und der Schwelle mit einem schwächeren „AI?“-Badge markieren", "placeholders": { "1": { "content": "$1" } } },
+  "optionsShowPossible": { "message": "Das schwächere „AI?“-Badge schon ab einem Score von $1 statt $2 zeigen", "placeholders": { "1": { "content": "$1" }, "2": { "content": "$2" } } },
   "optionsShowScore": { "message": "Wahrscheinlichkeit im Badge anzeigen" },
   "optionsDisabledHosts": { "message": "Deaktivierte Seiten (eine pro Zeile)" },
   "optionsSaved": { "message": "Gespeichert" },

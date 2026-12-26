@@ -1021,8 +1021,8 @@ describe('page that offers larger variants', () => {
   }, 60_000);
 });
 
-describe('page with an image the model scores between the lower bound and the threshold', () => {
-  it('marks it with the weaker badge only while that tier is switched on and the threshold is above the lower bound', async () => {
+describe('page with an image the model scores between the two lower bounds of the weaker badge', () => {
+  it('marks it with the weaker badge only while the option for the lower one is on and the threshold is above it', async () => {
     const page = `${origin}/tiers`;
     const borderlineBadge = async (kind: string) => (await waitForBadges({ borderline: [kind] })).find((b) => b.owner === 'borderline');
     await driver.get(page);
@@ -1040,7 +1040,7 @@ describe('page with an image the model scores between the lower bound and the th
       const on = { flagged: 1, possible: 1, clean: 0, badgeText: '1' };
       expect(await settledTabStats(page, on)).toMatchObject(on);
 
-      expect(await saveOptions({ threshold: model.possibleThreshold * 100 })).toEqual({ possibleDisabled: true });
+      expect(await saveOptions({ threshold: model.possibleThresholdLow * 100 })).toEqual({ possibleDisabled: true });
       expect(await borderlineBadge('ai')).toMatchObject({ kind: 'ai', text: expect.stringMatching(/^AI\d+ %$/) });
     } finally {
       await saveOptions({ showPossible: false, threshold: model.threshold * 100 });
