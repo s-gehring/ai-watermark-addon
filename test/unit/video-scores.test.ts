@@ -150,21 +150,22 @@ describe('VideoScores', () => {
     expect(score.mock.calls.length).toBeLessThanOrEqual(10);
   });
 
-  it('scores the first four frames every second and then every three seconds, or every second when thorough', async () => {
-    const economical = setup(() => 0.5);
-    economical.scores.watch(economical.add(), 'a');
-    await economical.play(4.5);
-    expect(economical.score.mock.calls.length).toBe(4);
-    await economical.play(5.5);
-    expect(economical.score.mock.calls.length).toBeLessThanOrEqual(6);
-    const before = economical.score.mock.calls.length;
-    await economical.play(60);
-    expect(economical.score.mock.calls.length - before).toBeLessThanOrEqual(21);
-    const thorough = setup(() => 0.5);
-    thorough.scores.level = 'thorough';
-    thorough.scores.watch(thorough.add(), 'a');
-    await thorough.play(70);
-    expect(thorough.score.mock.calls.length).toBeGreaterThan(60);
+  it('scores the first four frames every second and then every three seconds, or every second with more quality', async () => {
+    const performance = setup(() => 0.5);
+    performance.scores.level = 'performance';
+    performance.scores.watch(performance.add(), 'a');
+    await performance.play(4.5);
+    expect(performance.score.mock.calls.length).toBe(4);
+    await performance.play(5.5);
+    expect(performance.score.mock.calls.length).toBeLessThanOrEqual(6);
+    const before = performance.score.mock.calls.length;
+    await performance.play(60);
+    expect(performance.score.mock.calls.length - before).toBeLessThanOrEqual(21);
+    const quality = setup(() => 0.5);
+    quality.scores.level = 'quality';
+    quality.scores.watch(quality.add(), 'a');
+    await quality.play(70);
+    expect(quality.score.mock.calls.length).toBeGreaterThan(60);
   });
 
   it('waits as long as the background asks for', async () => {

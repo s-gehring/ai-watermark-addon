@@ -8,7 +8,7 @@ Every image whose shorter side is at least 200 px goes through up to three check
 - **Model:** an image classifier that estimates how likely an image is AI-generated.
 
 **How reliable is it?**
-The model flags about 1 % of real photos and catches about half of all AI images as they appear on the web. Watermarks are found reliably in unedited images, but cropping and strong compression often remove them. Many platforms strip metadata on upload. Detailed numbers: https://github.com/s-gehring/ai-watermark-addon/blob/main/docs/accuracy.md
+The model flags fewer than 1 % of real photos and catches more than half of all AI images as they appear on the web. Watermarks are found reliably in unedited images, but cropping and strong compression often remove them. Many platforms strip metadata on upload. Detailed numbers: https://github.com/s-gehring/ai-watermark-addon/blob/main/docs/accuracy.md
 
 **License**
 The code is MIT licensed. The bundled model weights are licensed under CC BY-NC 4.0 because they were trained on OpenFake, so the add-on may only be used and redistributed non-commercially.

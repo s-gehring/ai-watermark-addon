@@ -22,6 +22,7 @@ import { detectVisibleWatermark } from './visible-watermark';
 export interface Checks {
   checkMetadata: boolean;
   checkWatermark: boolean;
+  extraModel: boolean;
 }
 
 export interface EncodedImage {
@@ -139,7 +140,7 @@ async function score(displayed: EncodedImage, original: EncodedImage | null, che
   if (!isScorable(image)) return { ok: false, error: 'unsupported' };
   let scored: Awaited<ReturnType<typeof scoreImage>>;
   try {
-    scored = await scoreImage(await modelInput(displayed, image, source));
+    scored = await scoreImage(await modelInput(displayed, image, source), checks.extraModel);
   } catch (error) {
     console.error('[ai-watermark] inference failed', error);
     return { ok: false, error: 'model' };

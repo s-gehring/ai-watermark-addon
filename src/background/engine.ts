@@ -1,6 +1,6 @@
 import { LruCache } from '../shared/lru';
 import { CANCELLED, type BackgroundRequest, type FrameScore, type MetadataReason, type Verdict } from '../shared/messages';
-import { loadSettings, onSettingsChanged, type Settings } from '../shared/settings';
+import { checksChanged, loadSettings, onSettingsChanged, type Settings } from '../shared/settings';
 import { markInFrame, prepare, scoreFrame, WORKER_LOST } from './inference';
 import { PageBudget } from './page-budget';
 import { PlatformLookup } from './platform-lookup';
@@ -30,7 +30,7 @@ let settings: Settings | null = null;
 let checksVersion = 0;
 const settingsReady = loadSettings().then((s) => (settings = s));
 onSettingsChanged((s) => {
-  const checksToggled = settings && (settings.checkMetadata !== s.checkMetadata || settings.checkWatermark !== s.checkWatermark);
+  const checksToggled = settings && checksChanged(settings, s);
   settings = s;
   if (!checksToggled) return;
   cache.clear();
@@ -80,8 +80,8 @@ async function attempt({ url, bytes, original }: ClassifyRequest, job: Job): Pro
   if (job.dropped) return CANCELLED;
   if (!fetched) return { ok: false, error: 'fetch' };
   if (fetched.type.includes('svg')) return { ok: false, error: 'unsupported' };
-  const { checkMetadata, checkWatermark } = settings!;
-  const prepared = await prepare(fetched, larger, { checkMetadata, checkWatermark });
+  const { checkMetadata, checkWatermark, extraModel } = settings!;
+  const prepared = await prepare(fetched, larger, { checkMetadata, checkWatermark, extraModel });
   if (prepared === WORKER_LOST || 'ok' in prepared) return prepared;
   const verdict = await inference.run(job, prepared.score);
   if (verdict) return verdict;

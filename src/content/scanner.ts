@@ -1,6 +1,6 @@
 import model from '../../model.json';
 import { CANCELLED, isFlagged, isPossible, type BackgroundRequest, type CheckStatus, type FrameScore, type FrameStats, type MetadataReason, type Verdict, type WatermarkScheme } from '../shared/messages';
-import { possibleFrom, type Settings } from '../shared/settings';
+import { checksChanged, possibleFrom, type Settings } from '../shared/settings';
 import { hasBackgroundImage, imageUrlOf, isLargeEnough, knownOriginals, largerVariantsOf } from './candidates';
 import { shadowRootOf } from './dom';
 import { BadgeLayer } from './overlay';
@@ -92,7 +92,7 @@ export class Scanner {
 
   restart(settings: Settings): void {
     this.stop();
-    if (settings.checkMetadata !== this.settings.checkMetadata || settings.checkWatermark !== this.settings.checkWatermark) {
+    if (checksChanged(settings, this.settings)) {
       this.verdicts.clear();
       this.dropRequests();
     }

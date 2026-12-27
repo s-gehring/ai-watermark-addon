@@ -34,7 +34,8 @@ const SCORES = join(CACHE, 'scores');
 const config = JSON.parse(await readFile(join(root, 'model.json'), 'utf8'));
 env.cacheDir = join(CACHE, 'models');
 
-const BUNDLED = config.models.map((m) => ({ ...m, id: m.name, local: true }));
+const BUNDLED = config.models.map((m) => ({ ...m, id: m.name, local: true, calibration: config.calibration, cascade: config.models.length === 1 ? config.cascade : null }));
+const EXTRA = { ...config.extraModel, id: config.extraModel.name, local: true };
 const COMMUNITY_FORENSICS_INPUT = {
   shortestEdge: 440,
   crop: 384,
@@ -68,7 +69,7 @@ const perGenerator = args.includes('--per-generator');
 const membersArg = args.find((a) => a.startsWith('--members='))?.slice('--members='.length);
 
 function findMember(id) {
-  const member = [...BUNDLED, ...HUB, ...PRECOMPUTED].find((m) => m.id === id);
+  const member = [...BUNDLED, EXTRA, ...HUB, ...PRECOMPUTED].find((m) => m.id === id);
   if (!member) throw new Error(`unknown model ${id}`);
   return member;
 }
@@ -76,6 +77,7 @@ function findMember(id) {
 const CANDIDATES = [
   { id: 'bundled', label: `bundled: ${BUNDLED.map((m) => `${m.name} [${m.dtype}]`).join(' + ')}`, members: BUNDLED, config },
   ...(BUNDLED.length > 1 ? BUNDLED.map((m) => ({ id: `bundled/${m.name}`, label: `${m.name} [${m.dtype}] alone`, members: [m] })) : []),
+  { id: 'extra', label: `bundled + ${EXTRA.name} [${EXTRA.dtype}]`, members: [...BUNDLED, EXTRA], config: { ...config, calibration: EXTRA.combined } },
   ...HUB.map((h) => ({ id: h.id, label: `${h.id} [${h.dtype}]`, members: [h] })),
   ...HUB.map((h) => ({ id: `bundled+${h.id}`, label: `bundled + ${h.id} [${h.dtype}]`, members: [...BUNDLED, h] })),
   ...(membersArg ? [{ id: 'members', label: membersArg.replaceAll(',', ' + '), members: membersArg.split(',').map(findMember) }] : []),
@@ -153,9 +155,9 @@ async function sessionScorer(path, m, id2label) {
   return {
     model: { dispose: () => session.release() },
     logit: (image) => run(toModelInput(image, m.input)),
-    async extraLogit(image, shortestEdges) {
+    async extraLogit(image, { input = m.input, shortestEdges }) {
       let best = null;
-      for (const view of extraViews(image, m.input, shortestEdges)) best = Math.max(best ?? -Infinity, await run(view));
+      for (const view of extraViews(image, input, shortestEdges)) best = Math.max(best ?? -Infinity, await run(view));
       return best;
     },
   };
@@ -228,7 +230,8 @@ async function scoreMember(m, samples) {
   return { cached, ms: (performance.now() - t0) / missing.length };
 }
 
-async function cascadeMember(m, samples, base, { calibration, cascade }) {
+async function cascadeMember(m, samples, base) {
+  const { calibration, cascade } = m;
   const file = join(SCORES, cacheName(m).replace(/\.json$/, `-views-${cascade.shortestEdges.join('-')}.json`));
   const cached = JSON.parse(await readFile(file, 'utf8').catch(() => '{}'));
   const inBand = (z) => {
@@ -242,7 +245,7 @@ async function cascadeMember(m, samples, base, { calibration, cascade }) {
   );
   if (missing.length) {
     const scorer = await localScorer(m);
-    for (const [s, k] of missing) cached[`${s.key}|${k}`] = await scorer.extraLogit(await loadPixels(s.path, CONDITIONS[k]), cascade.shortestEdges);
+    for (const [s, k] of missing) cached[`${s.key}|${k}`] = await scorer.extraLogit(await loadPixels(s.path, CONDITIONS[k]), cascade);
     await writeFile(file, JSON.stringify(cached));
     await scorer.model.dispose();
   }
@@ -253,9 +256,9 @@ async function cascadeMember(m, samples, base, { calibration, cascade }) {
 
 async function scoreAll(c, samples) {
   const results = [];
-  for (const m of c.members) results.push(await scoreMember(m, samples));
-  if (c.config?.cascade && c.members.length === 1) {
-    results[0] = { ...results[0], cached: await cascadeMember(c.members[0], samples, results[0].cached, c.config) };
+  for (const m of c.members) {
+    const result = await scoreMember(m, samples);
+    results.push(c.config && m.cascade ? { ...result, cached: await cascadeMember(m, samples, result.cached) } : result);
   }
   const scored = [];
   for (const s of samples) {
@@ -610,7 +613,7 @@ for (const c of CANDIDATES) {
   const photos = calibrationSet.filter((s) => !s.fake && s.group !== 'art');
   const threshold = fitted ? thresholdForFpr(photos.map((s) => s.p), TARGET_FPR) : c.config.threshold;
   const reported = scored.filter((s) => s.split !== 'calibration');
-  if (c.id === 'bundled') await scoreChecks(samples, reported, c.config.cascade.band[0]);
+  if (c.id === 'bundled' || c.id === 'extra') await scoreChecks(samples, reported, c.config.cascade.band[0]);
 
   console.log(`\n${c.label}${ms === null ? '' : ` | ${ms.toFixed(0)} ms/img`}`);
   const target = `${pct(TARGET_FPR)} flagged photos${c.members.length > 1 ? ` and at most ${pct(ART_LIMIT)} flagged paintings` : ''} on ${CALIBRATION_CONDITIONS.join(', ')}`;

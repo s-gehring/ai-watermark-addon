@@ -84,6 +84,23 @@ Other thresholds (web 1280 px, all AI images against real photos):
 | **98 % (default)** | **60 %** | **0.1 %** |
 | 99 % | 47 % | 0 % |
 
+<a id="second-model"></a>**With the second model** (the default, "More quality"; the other numbers in this section are for the main model alone, "More performance", see [how-it-works.md](how-it-works.md#second-model)), share of images with the "AI" badge from the model score alone, original file / 1280 px / 800 px:
+
+| Images | main model | both models |
+|---|---|---|
+| OpenFake, AI images (153) | 74 / 65 / 59 % | 94 / 89 / 85 % |
+| Reddit, AI images (85) | 67 / 64 / 52 % | 84 / 85 / 75 % |
+| newer generators (306) | 85 / 58 / 48 % | 87 / 73 / 69 % |
+| WildAIGC-Bench V3, AI images (600) | 21 / 16 / 13 % | 42 / 38 / 30 % |
+| ten spot-the-AI games, AI images (1,279) | 50 / 31 / 27 % | 68 / 60 / 54 % |
+| of these: AI images among museum art (187) | 32 / 13 / 11 % | 26 / 18 / 14 % |
+| photos of the measurement (1,453) | 0.3 / 0 / 0.1 % | 0.1 / 0.1 / 0.1 % |
+| further web photos from LAION-Mobile and Unsplash (1,016) | 2.5 / 0.6 / 0.4 % | 0.5 / 0.4 / 0.2 % |
+| WildAIGC-Bench V3, real photos (638) | 1.9 / 0.6 / 0 % | 0.3 / 0.3 / 0 % |
+| ten spot-the-AI games, real images (1,493) | 2.2 / 1.3 / 1.1 % | 1.6 / 1.1 / 1.0 % |
+
+The weights of the sum are fitted on the calibration half plus 1,071 further web photos, and its bias is set so that both models together flag at most half as many real calibration images as the main model alone, at 98 %, 95 % and 80 %. AI images made to look like museum art gain little. On 616 real graphics with text (116 screenshots of web pages, 200 photos with a meme caption, 200 with a news banner, 100 text cards; captions, banners and cards generated for this test), 5 as original files and 2 at 1280 px get the "AI" badge from both models, 7 and 5 from the main model alone; none of them is a screenshot or a text card. The second model was measured with 32-bit weights; quantized to 4 bits it detects 58.6 % instead of 59.0 % of the AI images at 1 % flagged real images, together with the main model (8,916 images at 1280 px).
+
 Comparison with other local models under web conditions (1280 px and 800 px), AI images detected at exactly 1 % flagged photos:
 
 | Model | AUC | AI images detected |
@@ -168,7 +185,7 @@ Measured with a script over the 4,906 images of the model measurement and the 2,
   | recent real videos (December 2026), 9 frames each | 0 of 47 | 0 of 47 |
 
   Half of the AI videos show at least 88 % after the first frame and 94 % after four frames, half of the real ones at most 28 % and 20 %. Music videos made of heavily graded AI footage with lyrics, typography and grain are recognized only in parts: in 12 films with the character Claudia, 34 % of the positions reach 90 %, from at most 3 % in five films to 96 % in one.
-- **Load of the AI score** (whole browser while a 720p video plays, M4 Pro): in Firefox on WASM about 10 % of a CPU core with the economical and 47 % with the thorough setting, in Chrome on WebGPU about 4 % and 7 % of a core and 11 and 36 points more GPU utilization. A video frame takes about a third longer than an image (about 1 s on WASM, 0.1 s on WebGPU); where the time limit applies, as on WASM, frames are scored further apart instead of costing more.
+- **Load of the AI score** (whole browser while a 720p video plays, M4 Pro): in Firefox on WASM about 47 % of a CPU core with "More quality" and 10 % with "More performance", in Chrome on WebGPU about 7 % and 4 % of a core and 36 and 11 points more GPU utilization. A video frame takes about a third longer than an image (about 1 s on WASM, 0.1 s on WebGPU); where the time limit applies, as on WASM, frames are scored further apart instead of costing more.
 
 ### Limitations
 
