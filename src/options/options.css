@@ -14,3 +14,8 @@ input[type="number"], select, textarea {
   color: var(--fg);
 }
 input[type="number"] { width: 8em; }
+.choice { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; margin: 0; padding: 0; border: 0; }
+.choice legend { padding: 0; margin-bottom: 6px; }
+.choice .check { padding: 10px 12px; border: 1px solid var(--border); border-radius: 6px; }
+.choice .check:has(:checked) { border-color: var(--accent); }
+.choice small { display: block; }

@@ -3,7 +3,7 @@ import { localize } from '../shared/i18n';
 import { loadSettings, saveSettings, type Settings, type VideoCheck } from '../shared/settings';
 
 const form = document.getElementById('form') as HTMLFormElement;
-const field = <T extends HTMLElement>(name: string) => form.elements.namedItem(name) as unknown as T;
+const field = <T extends HTMLElement | RadioNodeList>(name: string) => form.elements.namedItem(name) as unknown as T;
 const thresholdValue = document.getElementById('thresholdValue') as HTMLOutputElement;
 const saved = document.getElementById('saved')!;
 let savedTimer = 0;
@@ -17,9 +17,10 @@ function render(settings: Settings): void {
   field<HTMLInputElement>('minSize').value = String(settings.minSize);
   field<HTMLInputElement>('threshold').value = String(Math.round(settings.threshold * 100));
   showThreshold(Math.round(settings.threshold * 100));
-  for (const key of ['checkMetadata', 'checkWatermark', 'checkPlatform', 'extraModel', 'includeBackgrounds', 'showPossible', 'showScore', 'showVideoChart', 'showChecked'] as const) {
+  for (const key of ['checkMetadata', 'checkWatermark', 'checkPlatform', 'includeBackgrounds', 'showPossible', 'showScore', 'showVideoChart', 'showChecked'] as const) {
     field<HTMLInputElement>(key).checked = settings[key];
   }
+  field<RadioNodeList>('imageCheck').value = settings.extraModel ? 'quality' : 'performance';
   field<HTMLSelectElement>('videoCheck').value = settings.videoCheck;
   field<HTMLTextAreaElement>('disabledHosts').value = settings.disabledHosts.join('\n');
 }
@@ -31,7 +32,7 @@ async function save(): Promise<void> {
     checkMetadata: field<HTMLInputElement>('checkMetadata').checked,
     checkWatermark: field<HTMLInputElement>('checkWatermark').checked,
     checkPlatform: field<HTMLInputElement>('checkPlatform').checked,
-    extraModel: field<HTMLInputElement>('extraModel').checked,
+    extraModel: field<RadioNodeList>('imageCheck').value === 'quality',
     videoCheck: field<HTMLSelectElement>('videoCheck').value as VideoCheck,
     includeBackgrounds: field<HTMLInputElement>('includeBackgrounds').checked,
     showPossible: field<HTMLInputElement>('showPossible').checked,

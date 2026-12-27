@@ -798,13 +798,13 @@ describe('background', () => {
     expect(verdict.score).toBeLessThanOrEqual(1);
   }, 120_000);
 
-  it('scores an image with both models only while the option for the second one is on', async () => {
+  it('scores an image with both models only while the settings ask for more quality', async () => {
     const scores = () => onOptionsPage(async () => (await classify('/plain.jpg')).models);
     try {
-      await saveOptions({ extraModel: true });
+      await saveOptions({ imageCheck: 'quality' });
       expect(await scores()).toHaveLength(2);
     } finally {
-      await saveOptions({ extraModel: false });
+      await saveOptions({ imageCheck: 'performance' });
     }
     expect(await scores()).toHaveLength(1);
   }, 120_000);

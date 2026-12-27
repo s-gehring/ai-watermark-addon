@@ -21,10 +21,11 @@
         <label class="check"><input type="checkbox" name="checkMetadata" /><span data-i18n="optionsCheckMetadata"></span></label>
         <label class="check"><input type="checkbox" name="checkWatermark" /><span data-i18n="optionsCheckWatermark"></span></label>
         <label class="check"><input type="checkbox" name="checkPlatform" /><span data-i18n="optionsCheckPlatform"></span></label>
-        <div class="field">
-          <label class="check"><input type="checkbox" name="extraModel" /><span data-i18n="optionsExtraModel"></span></label>
-          <small class="muted" data-i18n="optionsExtraModelHint"></small>
-        </div>
+        <fieldset class="choice">
+          <legend data-i18n="optionsImageCheck"></legend>
+          <label class="check"><input type="radio" name="imageCheck" value="performance" /><span><b data-i18n="optionsPerformance"></b><small class="muted" data-i18n="optionsPerformanceHint"></small></span></label>
+          <label class="check"><input type="radio" name="imageCheck" value="quality" /><span><b data-i18n="optionsQuality"></b><small class="muted" data-i18n="optionsQualityHint"></small></span></label>
+        </fieldset>
         <label class="field">
           <span data-i18n="optionsVideoCheck"></span>
           <select name="videoCheck">

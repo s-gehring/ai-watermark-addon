@@ -147,7 +147,7 @@ Preprocessing: lossy WebP images without transparency are first re-encoded as JP
 
 ### Second model
 
-The settings offer a second, larger model for images: a [SwinV2-B trained on OpenFake](https://huggingface.co/s-gehring/openfake-swinv2b) (87 million parameters, weights quantized to 4 bits, 59 MB). It is part of the package but off by default, because it takes most of the computing time, and it is loaded only while it is switched on. If it does not load, the main model scores alone.
+The option "More quality" in the settings adds a second, larger model for images: a [SwinV2-B trained on OpenFake](https://huggingface.co/s-gehring/openfake-swinv2b) (87 million parameters, weights quantized to 4 bits, 59 MB). The default is "More performance", because the second model takes most of the computing time; it is loaded only while it is needed. If it does not load, the main model scores alone.
 
 It sees the whole image squashed to 256 × 256 px (bicubic). If its own probability is between 50 % and 98 %, it also scores center crops with a shorter edge of 384 and 512 px, and the highest score counts. The shown value is the calibrated sum of the logits of both models (`extraModel.combined` in [`model.json`](../model.json)), with the same thresholds as for the main model alone; the details panel also shows the value of each model. On WASM an image takes about 1.7 s instead of 0.6 s, on WebGPU 0.17 s instead of 0.08 s (M4 Pro). Video frames are scored by the main model only.
 
