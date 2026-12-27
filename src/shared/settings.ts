@@ -1,6 +1,6 @@
 import model from '../../model.json';
 
-export const VIDEO_CHECKS = ['off', 'economical', 'thorough'] as const;
+export const VIDEO_CHECKS = ['quality', 'performance', 'off'] as const;
 
 export type VideoCheck = (typeof VIDEO_CHECKS)[number];
 
@@ -31,7 +31,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   checkWatermark: true,
   checkPlatform: true,
   extraModel: true,
-  videoCheck: 'economical',
+  videoCheck: 'quality',
   includeBackgrounds: true,
   showScore: true,
   showVideoChart: true,

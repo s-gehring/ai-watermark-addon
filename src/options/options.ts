@@ -21,7 +21,7 @@ function render(settings: Settings): void {
     field<HTMLInputElement>(key).checked = settings[key];
   }
   field<RadioNodeList>('imageCheck').value = settings.extraModel ? 'quality' : 'performance';
-  field<HTMLSelectElement>('videoCheck').value = settings.videoCheck;
+  field<RadioNodeList>('videoCheck').value = settings.videoCheck;
   field<HTMLTextAreaElement>('disabledHosts').value = settings.disabledHosts.join('\n');
 }
 
@@ -33,7 +33,7 @@ async function save(): Promise<void> {
     checkWatermark: field<HTMLInputElement>('checkWatermark').checked,
     checkPlatform: field<HTMLInputElement>('checkPlatform').checked,
     extraModel: field<RadioNodeList>('imageCheck').value === 'quality',
-    videoCheck: field<HTMLSelectElement>('videoCheck').value as VideoCheck,
+    videoCheck: field<RadioNodeList>('videoCheck').value as VideoCheck,
     includeBackgrounds: field<HTMLInputElement>('includeBackgrounds').checked,
     showPossible: field<HTMLInputElement>('showPossible').checked,
     showScore: field<HTMLInputElement>('showScore').checked,

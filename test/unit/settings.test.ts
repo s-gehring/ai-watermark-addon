@@ -41,9 +41,10 @@ describe('fromStorage', () => {
 describe('possibleFrom', () => {
   const switchedOn = { ...DEFAULT_SETTINGS, showPossible: true };
 
-  it('scores videos economically unless another known level is stored', () => {
-    expect(normalizeSettings({}).videoCheck).toBe('economical');
-    expect(normalizeSettings({ videoCheck: 'full' }).videoCheck).toBe('economical');
+  it('scores videos with more quality unless another known level is stored', () => {
+    expect(normalizeSettings({}).videoCheck).toBe('quality');
+    expect(normalizeSettings({ videoCheck: 'economical' }).videoCheck).toBe('quality');
+    expect(normalizeSettings({ videoCheck: 'performance' }).videoCheck).toBe('performance');
     expect(normalizeSettings({ videoCheck: 'off' }).videoCheck).toBe('off');
   });
 

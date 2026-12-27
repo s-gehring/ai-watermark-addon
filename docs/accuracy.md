@@ -185,7 +185,7 @@ Measured with a script over the 4,906 images of the model measurement and the 2,
   | recent real videos (December 2026), 9 frames each | 0 of 47 | 0 of 47 |
 
   Half of the AI videos show at least 88 % after the first frame and 94 % after four frames, half of the real ones at most 28 % and 20 %. Music videos made of heavily graded AI footage with lyrics, typography and grain are recognized only in parts: in 12 films with the character Claudia, 34 % of the positions reach 90 %, from at most 3 % in five films to 96 % in one.
-- **Load of the AI score** (whole browser while a 720p video plays, M4 Pro): in Firefox on WASM about 10 % of a CPU core with the economical and 47 % with the thorough setting, in Chrome on WebGPU about 4 % and 7 % of a core and 11 and 36 points more GPU utilization. A video frame takes about a third longer than an image (about 1 s on WASM, 0.1 s on WebGPU); where the time limit applies, as on WASM, frames are scored further apart instead of costing more.
+- **Load of the AI score** (whole browser while a 720p video plays, M4 Pro): in Firefox on WASM about 47 % of a CPU core with "More quality" and 10 % with "More performance", in Chrome on WebGPU about 7 % and 4 % of a core and 36 and 11 points more GPU utilization. A video frame takes about a third longer than an image (about 1 s on WASM, 0.1 s on WebGPU); where the time limit applies, as on WASM, frames are scored further apart instead of costing more.
 
 ### Limitations
 

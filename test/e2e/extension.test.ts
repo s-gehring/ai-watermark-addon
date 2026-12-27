@@ -965,7 +965,7 @@ describe('page with videos', () => {
       await driver.get(`${origin}/suspicious`);
       await driver.sleep(5000);
       expect(await visibleBadges()).toEqual([]);
-      await saveOptions({ videoCheck: 'economical' });
+      await saveOptions({ videoCheck: 'quality' });
       expect(await waitForBadges({ player: ['clean'] }, 60_000)).toMatchObject([{ text: '' }]);
       expect(await waitForBadges({ player: ['possible'] }, 60_000)).toMatchObject([{ text: expect.stringMatching(/^AI\??\d{1,3} %$/) }]);
       await waitForVideoBadge('quiet', 16);
@@ -975,7 +975,7 @@ describe('page with videos', () => {
       await saveOptions({ videoCheck: 'off' });
       await driver.wait(async () => !(await visibleBadges()).length, 10_000);
     } finally {
-      await saveOptions({ videoCheck: 'economical' });
+      await saveOptions({ videoCheck: 'quality' });
     }
   }, 180_000);
 

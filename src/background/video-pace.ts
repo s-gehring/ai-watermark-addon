@@ -6,7 +6,7 @@ export const BURST_MS = 2500;
 export const BUSY_WAIT_MS = 1000;
 export const RETRY_MS = 60_000;
 
-const BUSY_SHARE: Record<VideoCheck, number> = { off: 0, economical: 1 / 8, thorough: 1 / 2 };
+const BUSY_SHARE: Record<VideoCheck, number> = { off: 0, performance: 1 / 8, quality: 1 / 2 };
 
 export class VideoPace {
   private credit = BURST_MS;

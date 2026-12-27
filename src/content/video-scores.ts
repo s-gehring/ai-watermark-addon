@@ -7,7 +7,7 @@ import { frameOf, isPlaying } from './video-frames';
 const { video: config } = model;
 const TICK_MS = 500;
 const FAST_INTERVAL_MS = 1000;
-const INTERVAL_MS: Record<VideoCheck, number> = { off: Infinity, economical: 3000, thorough: 1000 };
+const INTERVAL_MS: Record<VideoCheck, number> = { off: Infinity, performance: 3000, quality: 1000 };
 const NOW_FRAMES = 4;
 const NOW_S = 15;
 /** How long a stream that is too blurry may play with a spinner before the badge waits without one. */
@@ -54,7 +54,7 @@ export class VideoScores {
   /** The video whose frame is being scored, and the one whose answer set the pause. */
   private checking: Watched | null = null;
   private lastChecked: Watched | null = null;
-  level: VideoCheck = 'economical';
+  level: VideoCheck = 'quality';
 
   constructor(
     private readonly score: (bytes: ArrayBuffer) => Promise<FrameScore>,
