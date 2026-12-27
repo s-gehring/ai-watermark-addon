@@ -30,9 +30,6 @@
     "revision": "7bd153808eaf831552426bf58738d1650b86a36c",
     "license": "CC BY-NC 4.0",
     "dtype": "q4",
-    "file": "model.onnx",
-    "bytes": 58500702,
-    "sha256": "72515d5f4bad72ae1bfd229987e0255d495e74d56a28d2113138ee79cffc63b0",
     "output": "sigmoid",
     "input": {
       "size": [256, 256],
@@ -41,6 +38,9 @@
       "std": [0.229, 0.224, 0.225]
     },
     "selfTestLogit": 1.78456,
+    "files": {
+      "model.onnx": "72515d5f4bad72ae1bfd229987e0255d495e74d56a28d2113138ee79cffc63b0"
+    },
     "calibration": {
       "weights": [0.517],
       "bias": -1.135

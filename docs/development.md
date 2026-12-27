@@ -6,7 +6,7 @@ The evaluation, training and template tools download third-party datasets and Yo
 
 ```bash
 npm ci
-npm run fetch-model   # downloads the model to vendor/models/ and verifies its SHA-256
+npm run fetch-model   # downloads both models to vendor/models/ and verifies their SHA-256
 npm run build         # builds to dist/firefox and dist/chrome (--target=firefox or --target=chrome for one)
 npm start             # starts Firefox with the add-on (web-ext run)
 npm run start:chrome  # starts Chrome with the add-on
@@ -52,7 +52,7 @@ The Chrome Web Store steps need a one-time setup:
 2. In a Google Cloud project, enable the Chrome Web Store API, create a service account without roles and a JSON key for it, and add the service account's email in the developer dashboard under Publisher → Settings.
 3. Under Settings → Secrets and variables → Actions, store the JSON key as the secret `CWS_SERVICE_ACCOUNT_KEY`, the publisher ID (same page) as the variable `CWS_PUBLISHER_ID` and the item ID as the variable `CWS_EXTENSION_ID`.
 
-The package is about 39 MB (model, the WASM runtimes for WASM and WebGPU and SynthID templates), below the AMO limit of 200 MB.
+The package is about 101 MB (both models, the WASM runtimes for WASM and WebGPU and SynthID templates), below the AMO limit of 200 MB.
 
 ## Evaluate or swap the model
 
@@ -60,7 +60,7 @@ The package is about 39 MB (model, the WASM runtimes for WASM and WebGPU and Syn
 python3 -m venv .venv && .venv/bin/pip install pyarrow fsspec aiohttp huggingface_hub pillow
 .venv/bin/python tools/eval/fetch_samples.py
 npm run eval -- bundled --calibrate --per-generator
-npm run eval -- extra   # the bundled model together with the second one, needs `npm run fetch-model -- --extra`
+npm run eval -- extra   # the main model together with the second one
 npm run eval -- all
 npm run eval -- members --members=detectra-openfake,angelhd25/ull-ai-image-detector   # fit and measure any combination
 ```

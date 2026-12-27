@@ -17,8 +17,8 @@ interface FakeOrt {
   runError: Error | null;
   lose: (info: { message: string }) => void;
   env: { wasm: Record<string, unknown>; webgpu: { device?: Promise<{ lost: Promise<{ message: string }> }> } };
-  InferenceSession: { create: (model?: unknown) => Promise<unknown> };
-  /** The answer of the downloaded model, whose file arrives as bytes instead of a URL. */
+  InferenceSession: { create: (model?: string) => Promise<unknown> };
+  /** The answers of the extra model. */
   extra: { created: number; runs: number; released: number; logit: number; selfTestLogit: number; createError: Error | null };
   Tensor: new (type: string, data: Float32Array | Uint8Array, dims: number[]) => { data: Float32Array | Uint8Array };
 }
@@ -40,7 +40,7 @@ function fakeOrt(logit: number): FakeOrt {
     extra: { created: 0, runs: 0, released: 0, logit: 0, selfTestLogit: config.extraModel.selfTestLogit, createError: null },
     InferenceSession: {
       create: async (model) => {
-        if (model instanceof Uint8Array) return extraSession(ort);
+        if (model?.includes(config.extraModel.name)) return extraSession(ort);
         ort.created++;
         if (ort.createHangs) return new Promise(() => {});
         if (ort.createError) throw ort.createError;
@@ -89,9 +89,6 @@ function extraSession(ort: FakeOrt) {
     },
   };
 }
-
-const extraFile = vi.hoisted(() => ({ bytes: null as Uint8Array | null }));
-vi.mock('../../src/shared/extra-model', () => ({ readExtraModel: async () => extraFile.bytes }));
 
 const fakes = vi.hoisted(() => {
   const current = { wasm: null as unknown as FakeOrt, gpu: null as unknown as FakeOrt };
@@ -271,11 +268,7 @@ describe('extra model', () => {
   const { weights, bias } = config.extraModel.combined;
   const combined = (first: number, second: number) => sigmoid(bias + weights[0] * first + weights[1] * second);
 
-  beforeEach(() => {
-    extraFile.bytes = new Uint8Array(1);
-  });
-
-  it('combines both models when it is switched on and downloaded, and names the probability of each', async () => {
+  it('combines both models when it is switched on, and names the probability of each', async () => {
     await setup({ hasGpu: false });
     wasm.extra.logit = 20;
     const { score, models } = await classifier.scoreImage(image, true);
@@ -297,14 +290,6 @@ describe('extra model', () => {
     expect(wasm.extra.released).toBe(1);
   });
 
-  it('leaves the bundled model alone in charge while the file is missing, and is used once it is there', async () => {
-    extraFile.bytes = null;
-    await setup({ hasGpu: false });
-    expect((await classifier.scoreImage(image, true)).score).toBeCloseTo(scoreOf(WASM_LOGIT));
-    extraFile.bytes = new Uint8Array(1);
-    expect((await classifier.scoreImage(image, true)).models).toHaveLength(2);
-  });
-
   it('looks at an image it finds unclear again at other sizes', async () => {
     const { calibration } = config.extraModel;
     await setup({ hasGpu: false });
@@ -313,7 +298,7 @@ describe('extra model', () => {
     expect(wasm.extra.runs).toBe(1 + config.extraModel.cascade.shortestEdges.length);
   });
 
-  it('leaves the bundled model alone in charge when the file does not load', async () => {
+  it('leaves the main model alone in charge when its file does not load', async () => {
     await setup({ hasGpu: false });
     wasm.extra.createError = new Error('out of memory');
     for (let i = 0; i < 2; i++) expect((await classifier.scoreImage(image, true)).score).toBeCloseTo(scoreOf(WASM_LOGIT));

@@ -24,7 +24,7 @@ jobs:
         with:
           path: vendor/models
           key: models-${{ hashFiles('model.json') }}
-      - run: npm run fetch-model -- --extra
+      - run: npm run fetch-model
       - run: npm run test:e2e
       - run: npm run lint
       - run: node scripts/listing.mjs amo > /dev/null && node scripts/listing.mjs chrome chrome-web-store-listing

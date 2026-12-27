@@ -35,7 +35,7 @@ const config = JSON.parse(await readFile(join(root, 'model.json'), 'utf8'));
 env.cacheDir = join(CACHE, 'models');
 
 const BUNDLED = config.models.map((m) => ({ ...m, id: m.name, local: true, calibration: config.calibration, cascade: config.models.length === 1 ? config.cascade : null }));
-const EXTRA = { ...config.extraModel, id: config.extraModel.name, local: true, files: { [config.extraModel.file]: config.extraModel.sha256 } };
+const EXTRA = { ...config.extraModel, id: config.extraModel.name, local: true };
 const COMMUNITY_FORENSICS_INPUT = {
   shortestEdge: 440,
   crop: 384,

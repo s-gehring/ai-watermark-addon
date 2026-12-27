@@ -11,7 +11,7 @@ export interface Settings {
   checkMetadata: boolean;
   checkWatermark: boolean;
   checkPlatform: boolean;
-  /** Images are also scored with the model that the settings page downloads. */
+  /** Images are also scored with the extra model, which finds more but takes longer. */
   extraModel: boolean;
   videoCheck: VideoCheck;
   includeBackgrounds: boolean;

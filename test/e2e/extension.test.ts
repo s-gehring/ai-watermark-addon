@@ -1,5 +1,5 @@
 import { createHash, generateKeyPairSync } from 'node:crypto';
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -16,13 +16,11 @@ import model from '../../model.json';
 import synthIdConfig from '../../synthid.json';
 import { inputShape, selfTestInput, type InputSpec } from '../../src/background/preprocess';
 import { fft } from '../../src/background/synthid';
-import { EXTRA_MODEL_URL } from '../../src/shared/extra-model';
 
 const ADDON_ID = 'ai-watermark-addon@s-gehring.github.io';
 const ADDON_UUID = '6f0c3a52-9a51-4c1e-8f7e-2f6f5d1b7a10';
 const BROWSER = process.env.E2E_BROWSER === 'chrome' ? 'chrome' : 'firefox';
 const DIST = fileURLToPath(new URL(`../../dist/${BROWSER}`, import.meta.url));
-const EXTRA_MODEL = fileURLToPath(new URL(`../../vendor/models/${model.extraModel.name}/${model.extraModel.file}`, import.meta.url));
 const IDLE_TIMEOUT_PREF = 'extensions.background.idle.timeout';
 const HANGS_ON_WEBGPU = `if (!self.location.search.includes('backend=wasm')) {
   self.addEventListener('message', (event) => { if (event.data.command === 'score') event.stopImmediatePropagation(); });
@@ -303,9 +301,6 @@ const variantsPage = (foreignOrigin: string) => `<!doctype html>
   <a href="${foreignOrigin}/variant-large.jpg?foreign"><img id="foreign" src="/variant.jpg?foreign"></a>
 </body></html>`;
 
-const EXTRA_MODEL_PATH = new URL(EXTRA_MODEL_URL).pathname;
-let extraModelFile: Buffer | null = null;
-
 let server: Server;
 let origin: string;
 let driver: WebDriver;
@@ -410,7 +405,6 @@ beforeAll(async () => {
     else if (path === '/gemini-logo.jpg') res.writeHead(200, { 'content-type': 'image/jpeg' }).end(geminiLogo);
     else if (path === '/kling-logo.jpg') res.writeHead(200, { 'content-type': 'image/jpeg' }).end(klingLogo);
     else if (path === '/grok-mark.jpg') res.writeHead(200, { 'content-type': 'image/jpeg' }).end(grokMark);
-    else if (path === EXTRA_MODEL_PATH && extraModelFile) res.writeHead(200, { 'content-type': 'application/octet-stream' }).end(extraModelFile);
     else if (path === '/synthid-c2pa.png') res.writeHead(200, { 'content-type': 'image/png' }).end(synthIdC2pa);
     else res.writeHead(404).end();
   });
@@ -804,7 +798,18 @@ describe('background', () => {
     expect(verdict.score).toBeLessThanOrEqual(1);
   }, 120_000);
 
-  it.each(model.models)('keeps the WebGPU self-test value of $name in line with the bundled model', async (entry) => {
+  it('scores an image with both models only while the option for the second one is on', async () => {
+    const scores = () => onOptionsPage(async () => (await classify('/plain.jpg')).models);
+    try {
+      await saveOptions({ extraModel: true });
+      expect(await scores()).toHaveLength(2);
+    } finally {
+      await saveOptions({ extraModel: false });
+    }
+    expect(await scores()).toHaveLength(1);
+  }, 120_000);
+
+  it.each([...model.models, model.extraModel])('keeps the WebGPU self-test value of $name in line with the bundled model', async (entry) => {
     const file = Object.keys(entry.files).find((name) => name.endsWith('.onnx'))!;
     const session = await ort.InferenceSession.create(`${DIST}/models/${entry.name}/${file}`);
     const [width, height] = inputShape(entry.input as InputSpec);
@@ -1054,93 +1059,9 @@ describe('page with an image the model scores between the two lower bounds of th
   }, 120_000);
 });
 
-/** Runs the tests around it on a changed copy of the add-on. */
-function useChangedAddon(change: (dir: string) => void): void {
-  let changed: string;
-  let main: [WebDriver, string];
-
-  beforeAll(async () => {
-    changed = mkdtempSync(join(tmpdir(), 'ai-watermark-changed-'));
-    cpSync(DIST, changed, { recursive: true });
-    change(changed);
-    if (BROWSER === 'chrome') {
-      main = [driver, extensionOrigin];
-      driver = await startChrome(changed);
-    } else {
-      await firefoxDriver().installAddon(changed, true);
-    }
-  }, 180_000);
-
-  afterAll(async () => {
-    if (BROWSER === 'chrome') {
-      await driver.quit();
-      [driver, extensionOrigin] = main;
-    } else {
-      await firefoxDriver().installAddon(DIST, true);
-    }
-    rmSync(changed, { recursive: true, force: true });
-  }, 60_000);
-}
-
-function edit(dir: string, file: string, change: (code: string) => string): void {
-  writeFileSync(join(dir, file), change(readFileSync(join(dir, file), 'utf8')));
-}
-
-describe.skipIf(!existsSync(EXTRA_MODEL))('add-on that loads the extra model', () => {
-  useChangedAddon((dir) => edit(dir, 'options.js', (code) => code.replaceAll('https://huggingface.co', origin)));
-
-  const extraModelState = () =>
-    driver.executeScript<{ checked: boolean; status: string | undefined; loading: boolean }>(() => {
-      const shown = document.getElementById('extraModelStatus')!.textContent;
-      return {
-        checked: document.querySelector<HTMLInputElement>('[name=extraModel]')!.checked,
-        status: ['Hint', 'Loading', 'Ready', 'Failed', 'Missing'].find((status) => browser.i18n.getMessage(`optionsExtraModel${status}`) === shown),
-        loading: !document.getElementById('extraModelProgress')!.hidden,
-      };
-    });
-
-  async function toggleExtraModel(status: string): Promise<{ checked: boolean }> {
-    return onOptionsPage(async () => {
-      await driver.wait(async () => (await extraModelState()).status !== undefined, 10_000);
-      await driver.findElement({ css: '[name=extraModel]' }).click();
-      await driver.wait(async () => (await extraModelState()).status === status, 60_000);
-      return extraModelState();
-    });
-  }
-
-  const modelsOf = async (path: string) => onOptionsPage(async () => ((await classify(path)) as { models: number[] }).models);
-
-  afterAll(() => {
-    extraModelFile = null;
-  });
-
-  it('stays with the bundled model when the download fails or the file is not the expected one', async () => {
-    await driver.get(`${origin}/next?extra=1`);
-    expect(await toggleExtraModel('Failed')).toMatchObject({ checked: false, loading: false });
-    extraModelFile = Buffer.alloc(model.extraModel.bytes);
-    expect(await toggleExtraModel('Failed')).toMatchObject({ checked: false, loading: false });
-    expect(await modelsOf('/plain.jpg?extra')).toHaveLength(1);
-  }, 120_000);
-
-  it('scores images with both models once the file is stored, and with the bundled one after it was switched off', async () => {
-    extraModelFile = readFileSync(EXTRA_MODEL);
-    expect(await toggleExtraModel('Ready')).toMatchObject({ checked: true, loading: false });
-    extraModelFile = null;
-    expect(await modelsOf('/plain.jpg?extra')).toHaveLength(2);
-    expect(await toggleExtraModel('Hint')).toMatchObject({ checked: false });
-    expect(await modelsOf('/plain.jpg?extra')).toHaveLength(1);
-  }, 180_000);
-
-  it('keeps the self-test value of the extra model in line with its file', async () => {
-    const { input, selfTestLogit } = model.extraModel;
-    const session = await ort.InferenceSession.create(EXTRA_MODEL);
-    const [width, height] = inputShape(input as InputSpec);
-    const output = await session.run({ [session.inputNames[0]]: new ort.Tensor('float32', selfTestInput(width, height), [1, 3, height, width]) });
-    expect((output[session.outputNames[0]].data as Float32Array)[0]).toBeCloseTo(selfTestLogit, 2);
-  });
-});
-
 describe('add-on whose model runs get no answer until the worker runs on WASM', () => {
+  let hanging: string;
+
   async function addImage(query: string): Promise<void> {
     await driver.executeScript((src: string) => {
       const img = document.createElement('img');
@@ -1166,11 +1087,31 @@ describe('add-on whose model runs get no answer until the worker runs on WASM', 
     await driver.switchTo().window(pageHandle);
   }
 
-  if (BROWSER === 'firefox') {
-    beforeAll(() => setIdleTimeout(15_000));
-    afterAll(() => setIdleTimeout(null));
-  }
-  useChangedAddon((dir) => edit(dir, 'worker.js', (code) => HANGS_ON_WEBGPU + code));
+  let main: [WebDriver, string];
+
+  beforeAll(async () => {
+    hanging = mkdtempSync(join(tmpdir(), 'ai-watermark-hanging-'));
+    cpSync(DIST, hanging, { recursive: true });
+    writeFileSync(join(hanging, 'worker.js'), HANGS_ON_WEBGPU + readFileSync(join(hanging, 'worker.js'), 'utf8'));
+    if (BROWSER === 'chrome') {
+      main = [driver, extensionOrigin];
+      driver = await startChrome(hanging);
+      return;
+    }
+    await setIdleTimeout(15_000);
+    await firefoxDriver().installAddon(hanging, true);
+  }, 180_000);
+
+  afterAll(async () => {
+    if (BROWSER === 'chrome') {
+      await driver.quit();
+      [driver, extensionOrigin] = main;
+    } else {
+      await setIdleTimeout(null);
+      await firefoxDriver().installAddon(DIST, true);
+    }
+    rmSync(hanging, { recursive: true, force: true });
+  }, 60_000);
 
   it('stays awake until the hanging run is given up and checks its image and the waiting ones on WASM', async () => {
     await driver.get(`${origin}/next?hanging=1`);

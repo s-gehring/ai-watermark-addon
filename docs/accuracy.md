@@ -86,7 +86,7 @@ Other thresholds (web 1280 px, all AI images against real photos):
 
 <a id="second-model"></a>**With the second model** (optional, see [how-it-works.md](how-it-works.md#second-model)), share of images with the "AI" badge from the model score alone, original file / 1280 px / 800 px:
 
-| Images | bundled model | both models |
+| Images | main model | both models |
 |---|---|---|
 | OpenFake, AI images (153) | 74 / 65 / 59 % | 94 / 89 / 85 % |
 | Reddit, AI images (85) | 67 / 64 / 52 % | 84 / 85 / 75 % |
@@ -99,7 +99,7 @@ Other thresholds (web 1280 px, all AI images against real photos):
 | WildAIGC-Bench V3, real photos (638) | 1.9 / 0.6 / 0 % | 0.3 / 0.3 / 0 % |
 | ten spot-the-AI games, real images (1,493) | 2.2 / 1.3 / 1.1 % | 1.6 / 1.1 / 1.0 % |
 
-The weights of the sum are fitted on the calibration half plus 1,071 further web photos, and its bias is set so that both models together flag at most half as many real calibration images as the bundled model alone, at 98 %, 95 % and 80 %. AI images made to look like museum art gain little. On 616 real graphics with text (116 screenshots of web pages, 200 photos with a meme caption, 200 with a news banner, 100 text cards; captions, banners and cards generated for this test), 5 as original files and 2 at 1280 px get the "AI" badge from both models, 7 and 5 from the bundled model alone; none of them is a screenshot or a text card. The second model was measured with 32-bit weights; quantized to 4 bits it detects 58.6 % instead of 59.0 % of the AI images at 1 % flagged real images, together with the bundled model (8,916 images at 1280 px).
+The weights of the sum are fitted on the calibration half plus 1,071 further web photos, and its bias is set so that both models together flag at most half as many real calibration images as the main model alone, at 98 %, 95 % and 80 %. AI images made to look like museum art gain little. On 616 real graphics with text (116 screenshots of web pages, 200 photos with a meme caption, 200 with a news banner, 100 text cards; captions, banners and cards generated for this test), 5 as original files and 2 at 1280 px get the "AI" badge from both models, 7 and 5 from the main model alone; none of them is a screenshot or a text card. The second model was measured with 32-bit weights; quantized to 4 bits it detects 58.6 % instead of 59.0 % of the AI images at 1 % flagged real images, together with the main model (8,916 images at 1280 px).
 
 Comparison with other local models under web conditions (1280 px and 800 px), AI images detected at exactly 1 % flagged photos:
 

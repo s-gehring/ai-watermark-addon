@@ -26,7 +26,7 @@ jobs:
         with:
           path: vendor/models
           key: models-${{ hashFiles('model.json') }}
-      - run: npm run fetch-model -- --extra
+      - run: npm run fetch-model
       - run: npm run typecheck
       - run: npm test
       - run: npm run test:e2e

@@ -28,6 +28,7 @@ There is no public SynthID detector. The add-on reconstructs a fixed part of the
 ## How well it works
 
 - **Model:** under web conditions (downscaled and JPEG-compressed) the "AI" badge marks 51–60 % of all AI images and 0.1 % of real photos (0.2–0.3 % of large ones). Together with the weaker "AI?" badge it is 65–72 % of all AI images (62–74 % from OpenFake and AI subreddits, 65–71 % from the newest generators: FLUX.2, GPT-Image 2, Qwen-Image 2.1, Gemini 3.1), at most 1 % of real photos, none of 156 museum paintings, 3–6 % of WikiArt paintings and no charts.
+- **Second model:** off by default. Switched on in the settings, the "AI" badge marks 74–79 % instead of 51–60 % of the same AI images and still 0.1 % of the real photos, but every image takes two to three times as long. Videos are not affected.
 - **SynthID:** detects all Gemini 3.1 images as delivered, 90–92 % of them after WebP compression and 92 % at 1280 px with JPEG 80, and 98 % of the ChatGPT images in every output size tested, also after JPEG compression, 96 % of them after downscaling to 1280 px with JPEG 80 and 82 % after WebP compression. False positives are rare: the Google templates triggered on 1 of about 50,000 real images, the OpenAI template on none of about 16,000 images without the watermark. Crops of known Gemini and ChatGPT output sizes are found in 83–99 % of cases (fewer after JPEG compression) if the model scores the image at 50 % or more, and Gemini images downscaled to 800 px with JPEG are found a quarter of the time at most. Amazon Nova Canvas images are found as unmodified PNGs (all 75 test images), about half after downscaling to 50 %, rarely after JPEG compression with chroma subsampling.
 - **Visible Gemini logo:** finds 29 of 34 real images that still carry the logo (SynthID finds 23 of them), also after downscaling and recompression, and none of about 8,900 images without it. Logos on bright or busy backgrounds and cropped images are missed.
 - **Visible Kling logo:** finds 98 % of 1,005 Kling images from 2024 and all 68 current free-tier images, also after downscaling and recompression, and none of about 10,500 images without it, among them 1,617 Kling images without the logo. Logos on white backgrounds, cropped images and most logos with a model version are missed.
@@ -51,7 +52,6 @@ For Chrome, every GitHub release also carries `ai-watermark-<version>-chrome.zip
 
 - All checks run locally in a Web Worker, also those of video frames. The add-on sends no data to any third party and has no telemetry.
 - To read the original bytes of images from other domains, the add-on fetches each image a second time from the same URL. Firefox usually serves it from the browser cache; Chrome keeps the add-on's requests apart from the page's cache and downloads the image again. If the page offers a larger version of an image from the same site, it also loads that file for the metadata and watermark checks and, for small images, the model.
-- The settings offer a second model for images that is not part of the add-on. Switching it on downloads its file once (59 MB) from huggingface.co, which sees your IP address as with any download but nothing about the pages or images you view. Switching it off deletes the file.
 - On pixiv and on Wikimedia pages the add-on asks the site itself for the AI labels of the images shown, usually with one request per page view. On DeviantArt, YouTube, TikTok, Instagram and Facebook it reads them from the page. This can be switched off in the settings.
 - For the metadata of an embedded video the add-on requests parts of the file from the same URL, usually 64 KB and at most 4 MB.
 - `<all_urls>` is needed to find and fetch images on any page, `storage` to keep your settings. In Chrome, `offscreen` lets the add-on run its checks in a hidden extension page, because Chrome's background service worker cannot start a Web Worker.
@@ -62,7 +62,7 @@ Requires Node 22.
 
 ```bash
 npm ci
-npm run fetch-model   # downloads the model weights (30 MB) from Hugging Face and verifies the checksum
+npm run fetch-model   # downloads the model weights (99 MB) from Hugging Face and verifies the checksum
 npm run build         # builds to dist/firefox and dist/chrome
 npm start             # starts Firefox with the add-on
 npm run start:chrome  # starts Chrome with the add-on

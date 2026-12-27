@@ -7,8 +7,8 @@ const root = new URL('.', import.meta.url).pathname;
 const watch = process.argv.includes('--watch');
 const requested = process.argv.find((arg) => arg.startsWith('--target='))?.slice('--target='.length);
 const pkg = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
-const { models } = JSON.parse(await readFile(join(root, 'model.json'), 'utf8'));
-const modelFiles = models.flatMap((model) => Object.keys(model.files).map((file) => join(model.name, file)));
+const { models, extraModel } = JSON.parse(await readFile(join(root, 'model.json'), 'utf8'));
+const modelFiles = [...models, extraModel].flatMap((model) => Object.keys(model.files).map((file) => join(model.name, file)));
 const CHROME_ICON_SIZES = [16, 32, 48, 128];
 
 const exists = (path) => stat(path).then(() => true, () => false);

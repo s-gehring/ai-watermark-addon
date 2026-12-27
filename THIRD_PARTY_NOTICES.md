@@ -8,7 +8,7 @@ The source code in this repository is licensed under the [MIT License](LICENSE).
 |---|---|---|
 | ONNX Runtime Web | yes (`worker.js`, `ort/`) | MIT |
 | Model weights `detectra-openfake` | yes (`models/`), downloaded by `npm run fetch-model` | CC BY-NC 4.0 |
-| Model weights `openfake-swinv2b` | no, downloaded when the second model is switched on in the settings | CC BY-NC 4.0 |
+| Model weights `openfake-swinv2b` | yes (`models/`), downloaded by `npm run fetch-model` | CC BY-NC 4.0 |
 | SynthID templates | yes (`synthid-templates/`) | derived data, see below |
 | Gemini logo alpha map | yes (in `worker.js`) | MIT |
 | Kling logo templates | yes (in `worker.js`) | derived data, see below |

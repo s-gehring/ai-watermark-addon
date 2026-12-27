@@ -14,4 +14,3 @@ input[type="number"], select, textarea {
   color: var(--fg);
 }
 input[type="number"] { width: 8em; }
-progress { width: 100%; accent-color: var(--accent); }
