@@ -703,7 +703,7 @@ describe('content script', () => {
     const plain = await openDetails();
     expect(plain?.rows.slice(0, 2)).toEqual(['clear', 'clear']);
     expect(['hit', 'clear']).toContain(plain?.rows[2]);
-    expect(plain?.models).toEqual(model.models.map((m) => m.label));
+    expect(plain?.models).toEqual([...model.models, model.extraModel].map((m) => m.label));
 
     await driver.actions().move(await badgeCenter('meta')).perform();
     expect(await openDetails()).toEqual({ rows: ['hit', 'off', 'off'], models: [] });
@@ -788,25 +788,25 @@ describe('background', () => {
     await driver.switchTo().window(pageHandle);
   }, 60_000);
 
-  it('scores an image without metadata with the bundled model', async () => {
+  it('scores an image without metadata with both models', async () => {
     await openExtensionPage('options.html');
     await driver.wait(until.elementLocated({ css: 'form' }), 10_000);
     const verdict = await classify('/plain.jpg');
     expect(verdict).toMatchObject({ ok: true, source: 'model', metadata: 'clear', watermark: 'clear' });
-    expect(verdict.models).toHaveLength(model.models.length);
+    expect(verdict.models).toHaveLength(2);
     expect(verdict.score).toBeGreaterThanOrEqual(0);
     expect(verdict.score).toBeLessThanOrEqual(1);
   }, 120_000);
 
-  it('scores an image with both models only while the settings ask for more quality', async () => {
+  it('scores an image with the main model alone while the settings ask for more performance', async () => {
     const scores = () => onOptionsPage(async () => (await classify('/plain.jpg')).models);
     try {
-      await saveOptions({ imageCheck: 'quality' });
-      expect(await scores()).toHaveLength(2);
-    } finally {
       await saveOptions({ imageCheck: 'performance' });
+      expect(await scores()).toHaveLength(1);
+    } finally {
+      await saveOptions({ imageCheck: 'quality' });
     }
-    expect(await scores()).toHaveLength(1);
+    expect(await scores()).toHaveLength(2);
   }, 120_000);
 
   it.each([...model.models, model.extraModel])('keeps the WebGPU self-test value of $name in line with the bundled model', async (entry) => {
@@ -1032,12 +1032,13 @@ describe('page that offers larger variants', () => {
   }, 60_000);
 });
 
-describe('page with an image the model scores between the two lower bounds of the weaker badge', () => {
+describe('page with an image the main model scores between the two lower bounds of the weaker badge', () => {
   it('marks it with the weaker badge only while the option for the lower one is on and the threshold is above it', async () => {
     const page = `${origin}/tiers`;
     const borderlineBadge = async (kind: string) => (await waitForBadges({ borderline: [kind] })).find((b) => b.owner === 'borderline');
     await driver.get(page);
     try {
+      await saveOptions({ imageCheck: 'performance' });
       const byDefault = await waitForBadges({ labeled: ['ai'], borderline: ['clean'] });
       expect(byDefault.find((b) => b.owner === 'labeled')).toMatchObject({ kind: 'ai', text: expect.stringMatching(/^AI(?!\?)/) });
       expect(kindOf(byDefault, 'borderline')).toBe('clean');
@@ -1054,7 +1055,7 @@ describe('page with an image the model scores between the two lower bounds of th
       expect(await saveOptions({ threshold: model.possibleThresholdLow * 100 })).toEqual({ possibleDisabled: true });
       expect(await borderlineBadge('ai')).toMatchObject({ kind: 'ai', text: expect.stringMatching(/^AI\d+ %$/) });
     } finally {
-      await saveOptions({ showPossible: false, threshold: model.threshold * 100 });
+      await saveOptions({ imageCheck: 'quality', showPossible: false, threshold: model.threshold * 100 });
     }
   }, 120_000);
 });

@@ -30,7 +30,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   checkMetadata: true,
   checkWatermark: true,
   checkPlatform: true,
-  extraModel: false,
+  extraModel: true,
   videoCheck: 'economical',
   includeBackgrounds: true,
   showScore: true,

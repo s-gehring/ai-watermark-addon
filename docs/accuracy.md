@@ -84,7 +84,7 @@ Other thresholds (web 1280 px, all AI images against real photos):
 | **98 % (default)** | **60 %** | **0.1 %** |
 | 99 % | 47 % | 0 % |
 
-<a id="second-model"></a>**With the second model** (option "More quality", see [how-it-works.md](how-it-works.md#second-model)), share of images with the "AI" badge from the model score alone, original file / 1280 px / 800 px:
+<a id="second-model"></a>**With the second model** (the default, "More quality"; the other numbers in this section are for the main model alone, "More performance", see [how-it-works.md](how-it-works.md#second-model)), share of images with the "AI" badge from the model score alone, original file / 1280 px / 800 px:
 
 | Images | main model | both models |
 |---|---|---|
