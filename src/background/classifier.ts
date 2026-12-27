@@ -1,12 +1,21 @@
 import * as wasmOrt from 'onnxruntime-web/wasm';
 import * as gpuOrt from 'onnxruntime-web/jspi';
 import config from '../../model.json';
+import { readExtraModel } from '../shared/extra-model';
 import { extraViews, inputShape, selfTestInput, toModelInput, type InputSpec, type PixelImage } from './preprocess';
-import { aiLogit, calibratedProbability, modelProbabilities, type OutputSpec } from './score';
+import { aiLogit, calibratedProbability, modelProbabilities, type Calibration, type OutputSpec } from './score';
+
+const { extraModel } = config;
 
 type ModelEntry = (typeof config.models)[number];
 type Ort = typeof wasmOrt;
 export type Backend = 'webgpu' | 'wasm';
+
+export interface ModelScore {
+  score: number;
+  /** The probability of each model on its own, the bundled one first. */
+  models: number[];
+}
 
 interface Classifier {
   session: wasmOrt.InferenceSession;
@@ -17,6 +26,14 @@ interface Runtime {
   backend: Backend;
   ort: Ort;
   classifiers: Classifier[];
+  /** The downloaded model, loaded with the first image that asks for it; null when it is not stored. */
+  extra?: Promise<wasmOrt.InferenceSession | null>;
+  extraFailed?: boolean;
+}
+
+interface Cascade {
+  band: number[];
+  shortestEdges: number[];
 }
 
 export const GPU_PLATFORMS = ['Mac'];
@@ -49,6 +66,12 @@ async function createRuntime(ort: Ort, backend: Backend, wasmFile: string): Prom
 
 function release(runtime: Runtime): void {
   for (const { session } of runtime.classifiers) void session.release().catch(() => {});
+  releaseExtra(runtime);
+}
+
+function releaseExtra(runtime: Runtime): void {
+  void runtime.extra?.then((session) => session?.release()).catch(() => {});
+  runtime.extra = undefined;
 }
 
 function wantsGpu(): boolean {
@@ -61,15 +84,16 @@ function wantsGpu(): boolean {
   );
 }
 
+function checkSelfTest(logit: number, expected: number): void {
+  if (!(Math.abs(logit - expected) <= SELF_TEST_TOLERANCE)) throw new Error(`self-test logit ${logit}, expected ${expected}`);
+}
+
 async function loadGpu(): Promise<Runtime> {
   const runtime = await createRuntime(gpuOrt as unknown as Ort, 'webgpu', 'ort-wasm-simd-threaded.jspi.wasm');
   try {
     for (const [i, model] of config.models.entries()) {
       const [width, height] = inputShape(model.input as InputSpec);
-      const logit = await modelLogit(runtime, i, selfTestInput(width, height));
-      if (!(Math.abs(logit - model.selfTestLogit) <= SELF_TEST_TOLERANCE)) {
-        throw new Error(`self-test logit ${logit}, expected ${model.selfTestLogit}`);
-      }
+      checkSelfTest(await modelLogit(runtime, i, selfTestInput(width, height)), model.selfTestLogit);
     }
   } catch (error) {
     release(runtime);
@@ -173,20 +197,79 @@ async function modelLogit(runtime: Runtime, index: number, input: Float32Array):
   return aiLogit(output[session.outputNames[0]].data as Float32Array, config.models[index].output as OutputSpec, id2label);
 }
 
-async function scoreWith(runtime: Runtime, image: PixelImage, extra: boolean): Promise<{ score: number; models: number[] }> {
-  const logits: number[] = [];
-  for (const [i, model] of config.models.entries()) {
-    logits.push(await modelLogit(runtime, i, toModelInput(image, model.input as InputSpec)));
+/** Scores the base view and, while the model's own probability is unclear, views at other sizes. Returns the highest logit. */
+async function cascadeLogit(
+  image: PixelImage,
+  input: InputSpec,
+  views: InputSpec,
+  calibration: Calibration,
+  { band, shortestEdges }: Cascade,
+  logitOf: (input: Float32Array) => Promise<number>,
+): Promise<number> {
+  let logit = await logitOf(toModelInput(image, input));
+  const score = calibratedProbability([logit], calibration);
+  if (score < band[0] || score >= band[1]) return logit;
+  for (const view of extraViews(image, views, shortestEdges)) logit = Math.max(logit, await logitOf(view));
+  return logit;
+}
+
+async function extraModelLogit({ ort }: Runtime, session: wasmOrt.InferenceSession, input: Float32Array): Promise<number> {
+  const [width, height] = inputShape(extraModel.input as InputSpec);
+  const output = await session.run({ [session.inputNames[0]]: new ort.Tensor('float32', input, [1, 3, height, width]) });
+  return aiLogit(output[session.outputNames[0]].data as Float32Array, extraModel.output as OutputSpec);
+}
+
+async function loadExtra(runtime: Runtime): Promise<wasmOrt.InferenceSession | null> {
+  const bytes = await readExtraModel();
+  if (!bytes) return null;
+  const session = await runtime.ort.InferenceSession.create(bytes, { executionProviders: [runtime.backend] });
+  if (runtime.backend === 'webgpu') {
+    const [width, height] = inputShape(extraModel.input as InputSpec);
+    checkSelfTest(await extraModelLogit(runtime, session, selfTestInput(width, height)), extraModel.selfTestLogit);
   }
-  const { cascade } = config;
-  const score = calibratedProbability(logits, config.calibration);
-  if (extra && config.models.length === 1 && score >= cascade.band[0] && score < cascade.band[1]) {
-    const [model] = config.models;
-    for (const input of extraViews(image, model.input as InputSpec, cascade.shortestEdges)) {
-      logits[0] = Math.max(logits[0], await modelLogit(runtime, 0, input));
-    }
+  return session;
+}
+
+/**
+ * The session of the downloaded model. A missing file is looked for again with the next image, as the download may still come.
+ * A file that does not load on WASM either is given up, and the bundled model scores alone.
+ */
+async function extraSession(runtime: Runtime): Promise<wasmOrt.InferenceSession | null> {
+  if (runtime.extraFailed) return null;
+  runtime.extra ??= loadExtra(runtime);
+  try {
+    const session = await runtime.extra;
+    if (!session) runtime.extra = undefined;
+    return session;
+  } catch (error) {
+    runtime.extra = undefined;
+    if (runtime.backend === 'webgpu') throw error;
+    runtime.extraFailed = true;
+    console.warn('[ai-watermark] the extra model does not load, using the bundled one alone:', error);
+    return null;
   }
-  return { score: calibratedProbability(logits, config.calibration), models: modelProbabilities(logits, config.calibration) };
+}
+
+async function scoreWith(runtime: Runtime, image: PixelImage, useExtra: boolean): Promise<ModelScore> {
+  const { calibration, cascade } = config;
+  const input = config.models[0].input as InputSpec;
+  const logit = await cascadeLogit(image, input, input, calibration, cascade, (view) => modelLogit(runtime, 0, view));
+  const models = modelProbabilities([logit], calibration);
+  if (!useExtra) releaseExtra(runtime);
+  const extra = useExtra ? await extraSession(runtime) : null;
+  if (!extra) return { score: calibratedProbability([logit], calibration), models };
+  const second = await cascadeLogit(
+    image,
+    extraModel.input as InputSpec,
+    extraModel.cascade.input as InputSpec,
+    extraModel.calibration,
+    extraModel.cascade,
+    (view) => extraModelLogit(runtime, extra, view),
+  );
+  return {
+    score: calibratedProbability([logit, second], extraModel.combined),
+    models: [...models, ...modelProbabilities([second], extraModel.calibration)],
+  };
 }
 
 /** Runs work on the loaded runtime; when WebGPU fails, once more on WASM. */
@@ -201,9 +284,9 @@ async function withRuntime<T>(work: (runtime: Runtime) => Promise<T>): Promise<T
   }
 }
 
-/** Scores an image. Unclear scores get extra views at other sizes. */
-export async function scoreImage(image: PixelImage): Promise<{ score: number; models: number[] }> {
-  return withRuntime((runtime) => scoreWith(runtime, image, true));
+/** Scores an image with the bundled model and, if asked for and downloaded, with the extra model on top. */
+export async function scoreImage(image: PixelImage, useExtra = false): Promise<ModelScore> {
+  return withRuntime((runtime) => scoreWith(runtime, image, useExtra));
 }
 
 /**

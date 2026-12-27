@@ -23,6 +23,44 @@
       }
     }
   ],
+  "extraModel": {
+    "name": "openfake-swinv2b",
+    "label": "SwinV2-B (OpenFake)",
+    "repo": "s-gehring/openfake-swinv2b",
+    "revision": "pending-upload",
+    "license": "CC BY-NC 4.0",
+    "dtype": "q4",
+    "file": "model.onnx",
+    "bytes": 58500702,
+    "sha256": "72515d5f4bad72ae1bfd229987e0255d495e74d56a28d2113138ee79cffc63b0",
+    "output": "sigmoid",
+    "input": {
+      "size": [256, 256],
+      "resample": "bicubic",
+      "mean": [0.485, 0.456, 0.406],
+      "std": [0.229, 0.224, 0.225]
+    },
+    "selfTestLogit": 1.78456,
+    "calibration": {
+      "weights": [0.517],
+      "bias": -1.135
+    },
+    "cascade": {
+      "band": [0.5, 0.98],
+      "shortestEdges": [384, 512],
+      "input": {
+        "shortestEdge": 256,
+        "crop": 256,
+        "resample": "bilinear",
+        "mean": [0.485, 0.456, 0.406],
+        "std": [0.229, 0.224, 0.225]
+      }
+    },
+    "combined": {
+      "weights": [0.333, 0.353],
+      "bias": 1
+    }
+  },
   "calibration": {
     "weights": [0.552],
     "bias": 0.1933

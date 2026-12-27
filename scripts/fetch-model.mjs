@@ -3,7 +3,9 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
 const root = new URL('..', import.meta.url).pathname;
-const { models } = JSON.parse(await readFile(join(root, 'model.json'), 'utf8'));
+const config = JSON.parse(await readFile(join(root, 'model.json'), 'utf8'));
+const { file: extraFile, sha256: extraSha256, ...extra } = config.extraModel;
+const models = process.argv.includes('--extra') ? [...config.models, { ...extra, files: { [extraFile]: extraSha256 } }] : config.models;
 
 const sha256 = (buf) => createHash('sha256').update(buf).digest('hex');
 
