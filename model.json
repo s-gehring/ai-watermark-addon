@@ -27,7 +27,7 @@
     "name": "openfake-swinv2b",
     "label": "SwinV2-B (OpenFake)",
     "repo": "s-gehring/openfake-swinv2b",
-    "revision": "pending-upload",
+    "revision": "7bd153808eaf831552426bf58738d1650b86a36c",
     "license": "CC BY-NC 4.0",
     "dtype": "q4",
     "file": "model.onnx",
