@@ -7,7 +7,8 @@ const settings = vi.hoisted(() => ({ changed: (_: { checkMetadata: boolean; chec
 
 vi.mock('../../src/background/inference', () => ({ prepare, WORKER_LOST }));
 vi.mock('../../src/background/platform-lookup', () => ({ PlatformLookup: class {} }));
-vi.mock('../../src/shared/settings', () => ({
+vi.mock('../../src/shared/settings', async (original) => ({
+  checksChanged: (await original<typeof import('../../src/shared/settings')>()).checksChanged,
   loadSettings: async () => ({ checkMetadata: true, checkWatermark: true }),
   onSettingsChanged: (listener: typeof settings.changed) => {
     settings.changed = listener;

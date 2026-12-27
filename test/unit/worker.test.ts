@@ -32,7 +32,7 @@ const encoded = (width: number, height: number) => ({ bytes: new Uint16Array([wi
 function send(displayed: [number, number], original: [number, number] | null, checkWatermark = false, checkMetadata = false): number {
   const id = nextId++;
   scope.onmessage!({
-    data: { id, ...encoded(...displayed), original: original && encoded(...original), checkMetadata, checkWatermark },
+    data: { id, ...encoded(...displayed), original: original && encoded(...original), checkMetadata, checkWatermark, extraModel: true },
   });
   return id;
 }
@@ -79,13 +79,13 @@ describe('worker', () => {
     const [reduced, quality] = classifier.reencodeAsJpeg.mock.calls[0];
     expect(sizeOf(reduced)).toEqual([800, 600]);
     expect(quality).toBe(0.8);
-    expect(classifier.scoreImage).toHaveBeenCalledExactlyOnceWith(REENCODED);
+    expect(classifier.scoreImage).toHaveBeenCalledExactlyOnceWith(REENCODED, true);
   });
 
   it('keeps the unmodified variant for the watermark checks', async () => {
     await run([400, 300], [1600, 1200], true);
     expect(sizeOf(synthid.detectSynthId.mock.calls[0][0])).toEqual([1600, 1200]);
-    expect(classifier.scoreImage).toHaveBeenCalledExactlyOnceWith(REENCODED);
+    expect(classifier.scoreImage).toHaveBeenCalledExactlyOnceWith(REENCODED, true);
   });
 
   it.each([

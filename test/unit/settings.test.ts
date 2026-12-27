@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import model from '../../model.json';
-import { DEFAULT_SETTINGS, fromStorage, isActiveOn, normalizeSettings, possibleFrom, toStorage } from '../../src/shared/settings';
+import { checksChanged, DEFAULT_SETTINGS, fromStorage, isActiveOn, normalizeSettings, possibleFrom, toStorage } from '../../src/shared/settings';
 
 describe('normalizeSettings', () => {
   it('falls back to defaults for missing or invalid input', () => {
@@ -64,6 +64,15 @@ describe('possibleFrom', () => {
     expect(possibleFrom({ ...switchedOn, threshold: model.possibleThresholdLow })).toBeNull();
     expect(possibleFrom({ ...switchedOn, threshold: 0.5 })).toBeNull();
     expect(possibleFrom({ ...switchedOn, threshold: 0.81 })).toBe(model.possibleThresholdLow);
+  });
+});
+
+describe('checksChanged', () => {
+  it('drops verdicts when a check or the extra model is switched, not when only the display changes', () => {
+    for (const key of ['checkMetadata', 'checkWatermark', 'extraModel'] as const) {
+      expect(checksChanged(DEFAULT_SETTINGS, { ...DEFAULT_SETTINGS, [key]: !DEFAULT_SETTINGS[key] })).toBe(true);
+    }
+    expect(checksChanged(DEFAULT_SETTINGS, { ...DEFAULT_SETTINGS, showScore: false, threshold: 0.5 })).toBe(false);
   });
 });
 

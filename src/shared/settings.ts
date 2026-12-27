@@ -11,6 +11,8 @@ export interface Settings {
   checkMetadata: boolean;
   checkWatermark: boolean;
   checkPlatform: boolean;
+  /** Images are also scored with the model that the settings page downloads. */
+  extraModel: boolean;
   videoCheck: VideoCheck;
   includeBackgrounds: boolean;
   showScore: boolean;
@@ -28,6 +30,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   checkMetadata: true,
   checkWatermark: true,
   checkPlatform: true,
+  extraModel: false,
   videoCheck: 'economical',
   includeBackgrounds: true,
   showScore: true,
@@ -43,7 +46,7 @@ const clamp = (value: number, min: number, max: number) => Math.min(max, Math.ma
 
 export function normalizeSettings(raw: unknown): Settings {
   const input = (raw && typeof raw === 'object' ? raw : {}) as Partial<Record<keyof Settings, unknown>>;
-  const bool = (key: 'enabled' | 'checkMetadata' | 'checkWatermark' | 'checkPlatform' | 'includeBackgrounds' | 'showScore' | 'showVideoChart' | 'showChecked' | 'showPossible') =>
+  const bool = (key: 'enabled' | 'checkMetadata' | 'checkWatermark' | 'checkPlatform' | 'extraModel' | 'includeBackgrounds' | 'showScore' | 'showVideoChart' | 'showChecked' | 'showPossible') =>
     typeof input[key] === 'boolean' ? (input[key] as boolean) : DEFAULT_SETTINGS[key];
   const num = (key: 'minSize' | 'threshold', min: number, max: number) => {
     const value = Number(input[key]);
@@ -59,6 +62,7 @@ export function normalizeSettings(raw: unknown): Settings {
     checkMetadata: bool('checkMetadata'),
     checkWatermark: bool('checkWatermark'),
     checkPlatform: bool('checkPlatform'),
+    extraModel: bool('extraModel'),
     videoCheck: VIDEO_CHECKS.find((level) => level === input.videoCheck) ?? DEFAULT_SETTINGS.videoCheck,
     includeBackgrounds: bool('includeBackgrounds'),
     showScore: bool('showScore'),
@@ -75,6 +79,11 @@ export function normalizeHost(host: string): string {
 
 export function isActiveOn(settings: Settings, hostname: string): boolean {
   return settings.enabled && !settings.disabledHosts.includes(normalizeHost(hostname));
+}
+
+/** Whether verdicts found under one of the settings no longer hold under the other. */
+export function checksChanged(a: Settings, b: Settings): boolean {
+  return a.checkMetadata !== b.checkMetadata || a.checkWatermark !== b.checkWatermark || a.extraModel !== b.extraModel;
 }
 
 export function possibleFrom(settings: Settings): number | null {

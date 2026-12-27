@@ -649,6 +649,8 @@ function row(name: string, status: 'hit' | 'maybe' | 'clear' | 'off', value: str
   return item;
 }
 
+const MODEL_LABELS = [...model.models, model.extraModel].map(({ label }) => label);
+
 function modelTable(verdict: ModelVerdict, { threshold, possibleFrom }: DisplayOptions): HTMLElement {
   const table = text('div', 'models');
   verdict.models.forEach((score, i) => {
@@ -658,9 +660,9 @@ function modelTable(verdict: ModelVerdict, { threshold, possibleFrom }: DisplayO
     const fill = text('span');
     fill.style.width = `${score * 100}%`;
     bar.append(fill);
-    table.append(text('span', 'name', model.models[i].label), bar, text('span', 'value', percent(score)));
+    table.append(text('span', 'name', MODEL_LABELS[i]), bar, text('span', 'value', percent(score)));
   });
-  const { weights } = model.calibration;
+  const { weights } = verdict.models.length > model.models.length ? model.extraModel.combined : model.calibration;
   const total = weights.reduce((sum, w) => sum + w, 0);
   const shares = weights.map((w) => Math.round((w / total) * 100)).join(' : ');
   const note =

@@ -37,7 +37,7 @@ class FakeWorker {
 const CLEAN: Verdict = { ok: true, score: 0.1, models: [0.1], source: 'model', metadata: 'off', watermark: 'off' };
 const LABELED: Verdict = { ok: true, score: 1, source: 'metadata', reason: 'comfyui' };
 const FAILED: Verdict = { ok: false, error: 'model' };
-const CHECKS = { checkMetadata: false, checkWatermark: false };
+const CHECKS = { checkMetadata: false, checkWatermark: false, extraModel: false };
 const image = () => ({ bytes: new ArrayBuffer(4), type: 'image/png' });
 
 let prepare: typeof import('../../src/background/inference').prepare;
