@@ -60,6 +60,7 @@ The package is about 39 MB (model, the WASM runtimes for WASM and WebGPU and Syn
 python3 -m venv .venv && .venv/bin/pip install pyarrow fsspec aiohttp huggingface_hub pillow
 .venv/bin/python tools/eval/fetch_samples.py
 npm run eval -- bundled --calibrate --per-generator
+npm run eval -- extra   # the bundled model together with the second one, needs `npm run fetch-model -- --extra`
 npm run eval -- all
 npm run eval -- members --members=detectra-openfake,angelhd25/ull-ai-image-detector   # fit and measure any combination
 ```

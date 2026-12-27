@@ -8,6 +8,7 @@ The source code in this repository is licensed under the [MIT License](LICENSE).
 |---|---|---|
 | ONNX Runtime Web | yes (`worker.js`, `ort/`) | MIT |
 | Model weights `detectra-openfake` | yes (`models/`), downloaded by `npm run fetch-model` | CC BY-NC 4.0 |
+| Model weights `openfake-swinv2b` | no, downloaded when the second model is switched on in the settings | CC BY-NC 4.0 |
 | SynthID templates | yes (`synthid-templates/`) | derived data, see below |
 | Gemini logo alpha map | yes (in `worker.js`) | MIT |
 | Kling logo templates | yes (in `worker.js`) | derived data, see below |
@@ -35,6 +36,10 @@ Fine-tuning data (not shipped):
 - [COCO](https://huggingface.co/datasets/detection-datasets/coco) train images: Flickr images under their individual licenses
 - [ChartQA](https://huggingface.co/datasets/HuggingFaceM4/ChartQA) train split, GPL-3.0
 - 10,348 images generated locally with [FLUX.2 klein 4B](https://huggingface.co/black-forest-labs/FLUX.2-klein-4B), [FLUX.2 klein base 4B](https://huggingface.co/black-forest-labs/FLUX.2-klein-base-4B) and [Z-Image](https://huggingface.co/Tongyi-MAI/Z-Image) (Apache 2.0) and with [Qwen-Image 2.1 Turbo](https://huggingface.co/Qwen/Qwen-Image-2.1-Turbo) and [Qwen-Image 2.1](https://huggingface.co/Qwen/Qwen-Image-2.1) (Qwen Research License, non-commercial). Improved using Qwen.
+
+### Second model
+
+`openfake-swinv2b` is a fine-tune of the detector of the [OpenFake demo](https://huggingface.co/spaces/ComplexDataLab/OpenFakeDemo) by the OpenFake authors named above (CC BY-NC 4.0, rehosted as [openfake-swinv2-base](https://huggingface.co/bendavidsteel/openfake-swinv2-base)), itself a [SwinV2-B](https://github.com/microsoft/Swin-Transformer) by Microsoft (MIT). Its weights are the average of the original and the fine-tuned ones, quantized to 4 bits, and are under [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/) too. Fine-tuning data: OpenFake, COCO, ChartQA and the self-generated images listed above.
 
 ## SynthID templates
 

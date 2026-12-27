@@ -84,6 +84,23 @@ Other thresholds (web 1280 px, all AI images against real photos):
 | **98 % (default)** | **60 %** | **0.1 %** |
 | 99 % | 47 % | 0 % |
 
+<a id="second-model"></a>**With the second model** (optional, see [how-it-works.md](how-it-works.md#second-model)), share of images with the "AI" badge from the model score alone, original file / 1280 px / 800 px:
+
+| Images | bundled model | both models |
+|---|---|---|
+| OpenFake, AI images (153) | 74 / 65 / 59 % | 94 / 89 / 85 % |
+| Reddit, AI images (85) | 67 / 64 / 52 % | 84 / 85 / 75 % |
+| newer generators (306) | 85 / 58 / 48 % | 87 / 73 / 69 % |
+| WildAIGC-Bench V3, AI images (600) | 21 / 16 / 13 % | 42 / 38 / 30 % |
+| ten spot-the-AI games, AI images (1,279) | 50 / 31 / 27 % | 68 / 60 / 54 % |
+| of these: AI images among museum art (187) | 32 / 13 / 11 % | 26 / 18 / 14 % |
+| photos of the measurement (1,453) | 0.3 / 0 / 0.1 % | 0.1 / 0.1 / 0.1 % |
+| further web photos from LAION-Mobile and Unsplash (1,016) | 2.5 / 0.6 / 0.4 % | 0.5 / 0.4 / 0.2 % |
+| WildAIGC-Bench V3, real photos (638) | 1.9 / 0.6 / 0 % | 0.3 / 0.3 / 0 % |
+| ten spot-the-AI games, real images (1,493) | 2.2 / 1.3 / 1.1 % | 1.6 / 1.1 / 1.0 % |
+
+The weights of the sum are fitted on the calibration half plus 1,071 further web photos, and its bias is set so that both models together flag at most half as many real calibration images as the bundled model alone, at 98 %, 95 % and 80 %. AI images made to look like museum art gain little. The second model was measured with 32-bit weights; quantized to 4 bits it detects 58.6 % instead of 59.0 % of the AI images at 1 % flagged real images, together with the bundled model (8,916 images at 1280 px).
+
 Comparison with other local models under web conditions (1280 px and 800 px), AI images detected at exactly 1 % flagged photos:
 
 | Model | AUC | AI images detected |

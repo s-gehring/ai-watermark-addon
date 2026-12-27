@@ -51,6 +51,7 @@ For Chrome, every GitHub release also carries `ai-watermark-<version>-chrome.zip
 
 - All checks run locally in a Web Worker, also those of video frames. The add-on sends no data to any third party and has no telemetry.
 - To read the original bytes of images from other domains, the add-on fetches each image a second time from the same URL. Firefox usually serves it from the browser cache; Chrome keeps the add-on's requests apart from the page's cache and downloads the image again. If the page offers a larger version of an image from the same site, it also loads that file for the metadata and watermark checks and, for small images, the model.
+- The settings offer a second model for images that is not part of the add-on. Switching it on downloads its file once (59 MB) from huggingface.co, which sees your IP address as with any download but nothing about the pages or images you view. Switching it off deletes the file.
 - On pixiv and on Wikimedia pages the add-on asks the site itself for the AI labels of the images shown, usually with one request per page view. On DeviantArt, YouTube, TikTok, Instagram and Facebook it reads them from the page. This can be switched off in the settings.
 - For the metadata of an embedded video the add-on requests parts of the file from the same URL, usually 64 KB and at most 4 MB.
 - `<all_urls>` is needed to find and fetch images on any page, `storage` to keep your settings. In Chrome, `offscreen` lets the add-on run its checks in a hidden extension page, because Chrome's background service worker cannot start a Web Worker.
