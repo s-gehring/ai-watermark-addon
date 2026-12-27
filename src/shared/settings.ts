@@ -16,6 +16,7 @@ export interface Settings {
   showScore: boolean;
   showVideoChart: boolean;
   showChecked: boolean;
+  /** The "AI?" badge starts at `possibleThresholdLow` instead of `possibleThreshold`. */
   showPossible: boolean;
   disabledHosts: string[];
 }
@@ -77,7 +78,8 @@ export function isActiveOn(settings: Settings, hostname: string): boolean {
 }
 
 export function possibleFrom(settings: Settings): number | null {
-  return settings.showPossible && settings.threshold > model.possibleThreshold ? model.possibleThreshold : null;
+  const from = settings.showPossible ? model.possibleThresholdLow : model.possibleThreshold;
+  return settings.threshold > from ? from : null;
 }
 
 export function toStorage(settings: Settings): Record<string, unknown> {

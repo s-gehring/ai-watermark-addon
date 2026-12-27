@@ -12,7 +12,7 @@ const ADDON_UUID = '6f0c3a52-9a51-4c1e-8f7e-2f6f5d1b7a11';
 const TYPES = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' };
 
 const config = JSON.parse(await readFile(join(root, 'model.json'), 'utf8'));
-const thresholds = [config.cascade.band[0], config.possibleThreshold, config.threshold];
+const thresholds = [config.cascade.band[0], config.possibleThresholdLow, config.possibleThreshold, config.threshold];
 const weight = config.calibration.weights[0];
 const limit = Number(process.env.LIMIT ?? Infinity);
 

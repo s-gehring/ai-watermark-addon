@@ -28,7 +28,7 @@
     "bias": 0.1933
   },
   "cascade": {
-    "band": [0.5, 0.95],
+    "band": [0.5, 0.98],
     "shortestEdges": [576, 768]
   },
   "video": {
@@ -40,6 +40,7 @@
     "threshold": 0.9,
     "aiFrom": 0.97
   },
-  "threshold": 0.95,
-  "possibleThreshold": 0.8
+  "threshold": 0.98,
+  "possibleThreshold": 0.95,
+  "possibleThresholdLow": 0.8
 }

@@ -47,21 +47,23 @@ describe('possibleFrom', () => {
     expect(normalizeSettings({ videoCheck: 'off' }).videoCheck).toBe('off');
   });
 
-  it('has no second badge tier by default', () => {
-    expect(possibleFrom(DEFAULT_SETTINGS)).toBeNull();
-    expect(possibleFrom(normalizeSettings({}))).toBeNull();
-  });
-
-  it('starts the second badge tier at the lower bound from model.json when it is switched on', () => {
+  it('starts the second badge tier just below the threshold by default', () => {
     expect(model.possibleThreshold).toBeLessThan(model.threshold);
-    expect(possibleFrom(switchedOn)).toBe(model.possibleThreshold);
-    expect(possibleFrom(normalizeSettings({ showPossible: true }))).toBe(model.possibleThreshold);
+    expect(possibleFrom(DEFAULT_SETTINGS)).toBe(model.possibleThreshold);
+    expect(possibleFrom(normalizeSettings({}))).toBe(model.possibleThreshold);
   });
 
-  it('has no second tier when the threshold is at or below the lower bound', () => {
-    expect(possibleFrom({ ...switchedOn, threshold: model.possibleThreshold })).toBeNull();
+  it('starts it at the lower bound from model.json when the option is switched on', () => {
+    expect(model.possibleThresholdLow).toBeLessThan(model.possibleThreshold);
+    expect(possibleFrom(switchedOn)).toBe(model.possibleThresholdLow);
+    expect(possibleFrom(normalizeSettings({ showPossible: true }))).toBe(model.possibleThresholdLow);
+  });
+
+  it('has no second tier when the threshold is at or below its start', () => {
+    expect(possibleFrom({ ...DEFAULT_SETTINGS, threshold: model.possibleThreshold })).toBeNull();
+    expect(possibleFrom({ ...switchedOn, threshold: model.possibleThresholdLow })).toBeNull();
     expect(possibleFrom({ ...switchedOn, threshold: 0.5 })).toBeNull();
-    expect(possibleFrom({ ...switchedOn, threshold: 0.81 })).toBe(model.possibleThreshold);
+    expect(possibleFrom({ ...switchedOn, threshold: 0.81 })).toBe(model.possibleThresholdLow);
   });
 });
 

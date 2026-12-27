@@ -49,7 +49,7 @@
   "optionsVideoHint": { "message": "Scores frames while a video plays and shows the AI score in the badge. Thorough scores more often, so short AI scenes show up sooner." },
   "optionsShowVideoChart": { "message": "Show the course of the AI value over the running time in the video badge" },
   "optionsIncludeBackgrounds": { "message": "Also check CSS background images" },
-  "optionsShowPossible": { "message": "Mark images that score between $1 and the threshold with a weaker “AI?” badge", "placeholders": { "1": { "content": "$1" } } },
+  "optionsShowPossible": { "message": "Show the weaker “AI?” badge from a score of $1 instead of $2", "placeholders": { "1": { "content": "$1" }, "2": { "content": "$2" } } },
   "optionsShowScore": { "message": "Show the probability in the badge" },
   "optionsDisabledHosts": { "message": "Disabled sites (one per line)" },
   "optionsSaved": { "message": "Saved" },

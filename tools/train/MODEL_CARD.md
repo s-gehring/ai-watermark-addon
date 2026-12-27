@@ -30,7 +30,7 @@ AI-generated image detector bundled with the Firefox add-on [AI Watermark](https
 - **Output:** `logits`, float32, 1 × 1. `sigmoid(logit)` is the raw probability that the image is AI-generated.
 - **Output:** `video_logits`, float32, 1 × 1, for video frames (0 when `video` is false). The add-on uses `sigmoid((0.5872 * m - 0.2439) * n / (n + 0.4))`, with m the median of the n (up to 4) nearest frames within 15 s, and from 4 frames shows "AI?" from 0.9 and "AI" from 0.97.
 
-The raw probability is poorly calibrated for real photos. The add-on applies Platt scaling (`sigmoid(0.552 * logit + 0.1933)`), scores images between 0.5 and 0.95 again on center crops with a shorter edge of 576 and 768 px, keeps the highest score and flags images from 0.95, which marks less than 1 % of real photos under web conditions.
+The raw probability is poorly calibrated for real photos. The add-on applies Platt scaling (`sigmoid(0.552 * logit + 0.1933)`), scores images between 0.5 and 0.98 again on center crops with a shorter edge of 576 and 768 px, keeps the highest score, flags images from 0.98 as "AI" and marks them from 0.95 as "AI?". At 0.95 less than 1 % of real photos are marked under web conditions.
 
 ## Evaluation
 
@@ -38,8 +38,8 @@ Measured on held-out test data (OpenFake test split with generators and photo so
 
 - AUC 0.97–0.98
 - 70–76 % of AI images detected at 1 % flagged real photos (Detectra v3 without fine-tuning: 33–34 %), 75–77 % with the add-on's second pass on larger crops
-- 65–71 % of the newest generators' images detected at the add-on's threshold (FLUX.2, GPT-Image 2, Qwen-Image 2.1, Gemini 3.1 Flash Image)
-- at the add-on's threshold: 0 % of paintings from the Cleveland Museum of Art, 3–6 % of WikiArt paintings and 0 % of charts flagged
+- 65–71 % of the newest generators' images score 0.95 or more (FLUX.2, GPT-Image 2, Qwen-Image 2.1, Gemini 3.1 Flash Image)
+- from 0.95: 0 % of paintings from the Cleveland Museum of Art, 3–6 % of WikiArt paintings and 0 % of charts flagged
 
 Full results and limitations: [docs/accuracy.md](https://github.com/s-gehring/ai-watermark-addon/blob/main/docs/accuracy.md).
 
