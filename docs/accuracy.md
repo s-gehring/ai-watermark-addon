@@ -186,6 +186,7 @@ Measured with a script over the 4,906 images of the model measurement and the 2,
 
   Half of the AI videos show at least 88 % after the first frame and 94 % after four frames, half of the real ones at most 28 % and 20 %. Music videos made of heavily graded AI footage with lyrics, typography and grain are recognized only in parts: in 12 films with the character Claudia, 34 % of the positions reach 90 %, from at most 3 % in five films to 96 % in one.
 - **Load of the AI score** (whole browser while a 720p video plays, M4 Pro): in Firefox on WASM about 47 % of a CPU core with "More quality" and 10 % with "More performance", in Chrome on WebGPU about 7 % and 4 % of a core and 36 and 11 points more GPU utilization. A video frame takes about a third longer than an image (about 1 s on WASM, 0.1 s on WebGPU); where the time limit applies, as on WASM, frames are scored further apart instead of costing more.
+- **Battery on a phone** (Pixel 7 with a worn battery of 3,876 mAh, Firefox 162, 2026-12-28, 12 rounds of 20 images and 8 rounds of video frames, power above idle from the battery's own gauge): 100 images take 3.5 % (3.2–3.7) of the battery and about 6.6 s each with "More quality", 1.9 % (1.8–1.9) and about 4 s each with "More performance". While a video plays, the AI score takes 11 % (9–13) per hour with "More quality" and 3 % (2.5–3.5) with "More performance", without the playback itself.
 
 ### Limitations
 

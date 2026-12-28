@@ -1,3 +1,5 @@
-- Available for Chrome 140 and newer in the Chrome Web Store.
-- Reads more AI labels in image metadata: the Galaxy AI marker of Samsung phones, the AI fields of IPTC 2025.1, the AI credit lines of Google and Apple and the C2PA manifest of Dreamina.
-- Describes every finding in the same short way, without repeating the check that found it. Every watermark hit now reads "AI · Watermark", and a SynthID declared in C2PA reads "AI · Metadata".
+- Finds clearly more AI images and marks fewer real ones: a second model now scores every image too. An image takes two to three times as long; "More performance" in the settings keeps to the smaller model. The add-on grows to about 100 MB.
+- Checks videos: AI labels of YouTube, TikTok, Instagram and Facebook, AI labels in the metadata of embedded files and visible logos such as Sora's. While a video plays, the badge shows the AI score for the current position, with a small chart over the running time.
+- Shows the "AI" badge from a model score of 98 % and the weaker "AI?" badge from 95 %.
+- Recognizes more images from Dreamina by their metadata.
+- Fixes image checks that never finished right after Chrome started, and images with crafted metadata that blocked the check.
