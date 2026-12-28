@@ -23,6 +23,9 @@ export interface Settings {
   disabledHosts: string[];
 }
 
+// Phones score several times slower than computers and pay for it with their battery.
+const ON_ANDROID = /\bAndroid\b/.test(navigator.userAgent);
+
 export const DEFAULT_SETTINGS: Readonly<Settings> = {
   enabled: true,
   minSize: 200,
@@ -30,8 +33,8 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   checkMetadata: true,
   checkWatermark: true,
   checkPlatform: true,
-  extraModel: true,
-  videoCheck: 'quality',
+  extraModel: !ON_ANDROID,
+  videoCheck: ON_ANDROID ? 'performance' : 'quality',
   includeBackgrounds: true,
   showScore: true,
   showVideoChart: true,

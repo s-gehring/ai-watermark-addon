@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import model from '../../model.json';
 import { checksChanged, DEFAULT_SETTINGS, fromStorage, isActiveOn, normalizeSettings, possibleFrom, toStorage } from '../../src/shared/settings';
 
@@ -17,6 +17,24 @@ describe('normalizeSettings', () => {
     expect(settings.minSize).toBe(16);
     expect(settings.threshold).toBe(0.99);
     expect(settings.disabledHosts).toEqual(['example.com']);
+  });
+});
+
+describe('defaults on Android', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.resetModules();
+  });
+
+  it.each([
+    ['Mozilla/5.0 (Android 17; Mobile; rv:162.0) Gecko/162.0 Firefox/162.0', { extraModel: false, videoCheck: 'performance' }],
+    ['Mozilla/5.0 (X11; Linux x86_64; rv:162.0) Gecko/20100101 Firefox/162.0', { extraModel: true, videoCheck: 'quality' }],
+  ])('start with more performance only on a phone: %s', async (userAgent, expected) => {
+    vi.resetModules();
+    vi.stubGlobal('navigator', { userAgent });
+    const settings = await import('../../src/shared/settings');
+    expect(settings.normalizeSettings({})).toMatchObject(expected);
+    expect(settings.normalizeSettings({ extraModel: true, videoCheck: 'quality' })).toMatchObject({ extraModel: true, videoCheck: 'quality' });
   });
 });
 

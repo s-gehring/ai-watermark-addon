@@ -1,4 +1,4 @@
-- Finds clearly more AI images and marks fewer real ones: a second model now scores every image too. An image takes two to three times as long; "More performance" in the settings keeps to the smaller model. The add-on grows to about 100 MB.
+- Finds clearly more AI images and marks fewer real ones: a second model now scores every image too. An image takes two to three times as long; "More performance" in the settings keeps to the smaller model and is the default on Android, to save battery. The add-on grows to about 100 MB.
 - Checks videos: AI labels of YouTube, TikTok, Instagram and Facebook, AI labels in the metadata of embedded files and visible logos such as Sora's. While a video plays, the badge shows the AI score for the current position, with a small chart over the running time.
 - Shows the "AI" badge from a model score of 98 % and the weaker "AI?" badge from 95 %.
 - Recognizes more images from Dreamina by their metadata.
