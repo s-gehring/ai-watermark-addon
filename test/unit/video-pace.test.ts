@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { BURST_MS, BUSY_WAIT_MS, RETRY_MS, VideoPace } from '../../src/background/video-pace';
+import { BURST_MS, BUSY_WAIT_MS, MAX_EXTRA_MS, RETRY_MS, VideoPace } from '../../src/background/video-pace';
 
 const taking = (ms: number, logit: number | null = 0.5) =>
-  vi.fn(async () => {
+  vi.fn(async (_extraModel: boolean) => {
     vi.advanceTimersByTime(ms);
     return { logit, ms };
   });
@@ -55,6 +55,22 @@ describe('VideoPace', () => {
 
   it('waits a minute after a frame that could not be scored', async () => {
     expect(await new VideoPace().run('quality', taking(10, null))).toEqual({ logit: null, wait: RETRY_MS });
+  });
+
+  it('asks for the extra model only for quality, and no longer once it was too slow twice in a row', async () => {
+    const asked = async (pace: VideoPace, level: 'quality' | 'performance', times: number[]) => {
+      const seen: unknown[] = [];
+      for (const ms of times) {
+        const check = taking(ms);
+        const { wait } = await pace.run(level, check);
+        seen.push(...check.mock.calls.flat());
+        vi.advanceTimersByTime(wait);
+      }
+      return seen;
+    };
+    const slow = MAX_EXTRA_MS + 1;
+    expect(await asked(new VideoPace(), 'performance', [100])).toEqual([false]);
+    expect(await asked(new VideoPace(), 'quality', [slow, 100, slow, slow, 100, 100])).toEqual([true, true, true, true, false, false]);
   });
 
   it('checks nothing when switched off', async () => {

@@ -119,7 +119,7 @@ async function videoLabel(url: string): Promise<MetadataReason | null> {
 
 async function scoreVideoFrame(frame: EncodedImage): Promise<FrameScore> {
   await settingsReady;
-  return videoPace.run(settings!.videoCheck, () => scoreFrame(frame));
+  return videoPace.run(settings!.videoCheck, (extraModel) => scoreFrame(frame, extraModel));
 }
 
 browser.tabs.onRemoved.addListener((tabId) => {

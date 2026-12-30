@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import model from '../../model.json';
 import { VideoScores, type VideoValue } from '../../src/content/video-scores';
 
 type Player = Omit<HTMLVideoElement, 'paused' | 'videoHeight' | 'currentSrc'> & { paused: boolean; videoHeight: number; currentSrc: string };
@@ -7,10 +6,10 @@ type Player = Omit<HTMLVideoElement, 'paused' | 'videoHeight' | 'currentSrc'> & 
 const player = (width = 1280) =>
   ({ isConnected: true, paused: false, seeking: false, mediaKeys: null, readyState: 4, currentTime: 0, clientWidth: width, clientHeight: 720, videoWidth: 1280, videoHeight: 720, currentSrc: 'blob:a' }) as unknown as Player;
 
-/** The video logit of a frame that on its own would read as about p. */
+/** The calibrated logit of a frame that on its own would read as about p. */
 const logitOf = (p: number) => {
   const clamped = Math.min(Math.max(p, 1e-6), 1 - 1e-6);
-  return Math.log(clamped / (1 - clamped)) / model.video.weight;
+  return Math.log(clamped / (1 - clamped));
 };
 
 function setup(scoreAt: (position: number) => number | null, wait = 0) {

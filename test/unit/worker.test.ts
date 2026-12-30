@@ -131,8 +131,10 @@ describe('worker', () => {
       return 4.2;
     });
     const id = nextId++;
-    scope.onmessage!({ data: { id, frame: encoded(1280, 720), task: 'score' } });
+    scope.onmessage!({ data: { id, frame: encoded(1280, 720), task: 'score', extraModel: true } });
     await vi.waitFor(() => expect(answers()).toEqual([{ id, logit: 4.2, ms: 200, backend: 'wasm' }]));
+    expect(classifier.warmUp).toHaveBeenLastCalledWith(true);
+    expect(classifier.frameLogit).toHaveBeenLastCalledWith(expect.anything(), true);
     expect(classifier.scoreImage).not.toHaveBeenCalled();
     expect(marks.detectVideoMark).not.toHaveBeenCalled();
     expect(synthid.detectSynthId).not.toHaveBeenCalled();

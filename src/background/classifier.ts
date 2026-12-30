@@ -39,6 +39,9 @@ export const GPU_PLATFORMS = ['Mac'];
 export const GPU_INIT_TIMEOUT_MS = 15_000;
 export const SELF_TEST_TOLERANCE = 0.01;
 
+/** What the extra model is in use for; it stays loaded while one of them wants it. */
+const extraFor = { images: false, frames: false };
+
 let loading: Promise<Runtime> | null = null;
 let active: Runtime | null = null;
 let gpuFailed = false;
@@ -153,8 +156,9 @@ function load(): Promise<Runtime> {
   return loading;
 }
 
-export async function warmUp(): Promise<void> {
-  await load();
+/** Loads the model that scores video frames, so that the time a frame takes can be measured without it. */
+export async function warmUp(useExtra = false): Promise<void> {
+  await withRuntime((runtime) => extraIfWanted(runtime, 'frames', useExtra));
 }
 
 export function activeBackend(): Backend {
@@ -180,14 +184,17 @@ export async function reencodeAsJpeg(image: PixelImage, quality: number): Promis
   return decodeImage(await canvas.convertToBlob({ type: 'image/jpeg', quality }));
 }
 
-/** Runs a model. Its video branch, behind the bool input `videoInput`, runs only for video frames, so images pay nothing for it. */
-async function run(runtime: Runtime, index: number, input: Float32Array, video = false): Promise<wasmOrt.InferenceSession.OnnxValueMapType> {
-  const model = config.models[index];
+/** The inputs of a model. Its video branch, behind the bool input `videoInput`, runs only for video frames, so images pay nothing for it. */
+function feedsOf(ort: Ort, session: wasmOrt.InferenceSession, model: ModelEntry, input: Float32Array, video: boolean): Record<string, wasmOrt.Tensor> {
   const [width, height] = inputShape(model.input as InputSpec);
+  const feeds: Record<string, wasmOrt.Tensor> = { [session.inputNames[0]]: new ort.Tensor('float32', input, [1, 3, height, width]) };
+  if (session.inputNames.includes(model.videoInput)) feeds[model.videoInput] = new ort.Tensor('bool', new Uint8Array([video ? 1 : 0]), [1]);
+  return feeds;
+}
+
+async function run(runtime: Runtime, index: number, input: Float32Array, video = false): Promise<wasmOrt.InferenceSession.OnnxValueMapType> {
   const { session } = runtime.classifiers[index];
-  const feeds: Record<string, wasmOrt.Tensor> = { [session.inputNames[0]]: new runtime.ort.Tensor('float32', input, [1, 3, height, width]) };
-  if (session.inputNames.includes(model.videoInput)) feeds[model.videoInput] = new runtime.ort.Tensor('bool', new Uint8Array([video ? 1 : 0]), [1]);
-  return session.run(feeds);
+  return session.run(feedsOf(runtime.ort, session, config.models[index], input, video));
 }
 
 async function modelLogit(runtime: Runtime, index: number, input: Float32Array): Promise<number> {
@@ -212,9 +219,12 @@ async function cascadeLogit(
   return logit;
 }
 
-async function extraModelLogit({ ort }: Runtime, session: wasmOrt.InferenceSession, input: Float32Array): Promise<number> {
-  const [width, height] = inputShape(extraModel.input as InputSpec);
-  const output = await session.run({ [session.inputNames[0]]: new ort.Tensor('float32', input, [1, 3, height, width]) });
+async function runExtra({ ort }: Runtime, session: wasmOrt.InferenceSession, input: Float32Array, video = false): Promise<wasmOrt.InferenceSession.OnnxValueMapType> {
+  return session.run(feedsOf(ort, session, extraModel, input, video));
+}
+
+async function extraModelLogit(runtime: Runtime, session: wasmOrt.InferenceSession, input: Float32Array): Promise<number> {
+  const output = await runExtra(runtime, session, input);
   return aiLogit(output[session.outputNames[0]].data as Float32Array, extraModel.output as OutputSpec);
 }
 
@@ -242,13 +252,19 @@ async function extraSession(runtime: Runtime): Promise<wasmOrt.InferenceSession 
   }
 }
 
+/** The session of the extra model if it is wanted; it is released once neither images nor video frames want it. */
+async function extraIfWanted(runtime: Runtime, use: keyof typeof extraFor, wanted: boolean): Promise<wasmOrt.InferenceSession | null> {
+  extraFor[use] = wanted;
+  if (!extraFor.images && !extraFor.frames) releaseExtra(runtime);
+  return wanted ? extraSession(runtime) : null;
+}
+
 async function scoreWith(runtime: Runtime, image: PixelImage, useExtra: boolean): Promise<ModelScore> {
   const { calibration, cascade } = config;
   const input = config.models[0].input as InputSpec;
   const logit = await cascadeLogit(image, input, input, calibration, cascade, (view) => modelLogit(runtime, 0, view));
   const models = modelProbabilities([logit], calibration);
-  if (!useExtra) releaseExtra(runtime);
-  const extra = useExtra ? await extraSession(runtime) : null;
+  const extra = await extraIfWanted(runtime, 'images', useExtra);
   if (!extra) return { score: calibratedProbability([logit], calibration), models };
   const second = await cascadeLogit(
     image,
@@ -282,13 +298,18 @@ export async function scoreImage(image: PixelImage, useExtra = false): Promise<M
 }
 
 /**
- * The video logit of a frame: the model's second output, its last blocks and a head trained on video frames on top of the shared
- * first blocks. Frames get no extra views, which on videos did not separate better and cost about as much again.
+ * The calibrated video logit of a frame. It comes from the second output of a model, its last blocks and a head trained on video frames
+ * on top of the shared first blocks: of the extra model if asked for, else of the main one. Frames get no extra views, which on videos
+ * did not separate better and cost about as much again.
  */
-export async function frameLogit(image: PixelImage): Promise<number> {
-  const [model] = config.models;
+export async function frameLogit(image: PixelImage, useExtra = false): Promise<number> {
+  const [main] = config.models;
   return withRuntime(async (runtime) => {
-    const output = await run(runtime, 0, toModelInput(image, model.input as InputSpec), true);
-    return (output[model.videoOutput].data as Float32Array)[0];
+    const extra = await extraIfWanted(runtime, 'frames', useExtra);
+    const model = extra ? extraModel : main;
+    const input = toModelInput(image, model.input as InputSpec);
+    const output = await (extra ? runExtra(runtime, extra, input, true) : run(runtime, 0, input, true));
+    const { weight, bias } = model.videoCalibration;
+    return weight * (output[model.videoOutput].data as Float32Array)[0] + bias;
   });
 }

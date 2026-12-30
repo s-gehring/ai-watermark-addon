@@ -49,7 +49,7 @@
   "optionsQualityHint": { "message": "Findet mehr AI-Bilder, dauert 2–3-mal so lange." },
   "optionsVideoCheck": { "message": "Videoprüfung" },
   "optionsVideoOff": { "message": "Aus" },
-  "optionsVideoQualityHint": { "message": "Bemerkt kurze AI-Szenen eher, höchstens 1/2 der Rechenzeit." },
+  "optionsVideoQualityHint": { "message": "Findet mehr AI-Videos, höchstens 1/2 der Rechenzeit." },
   "optionsVideoPerformanceHint": { "message": "Schnell und sparsam, höchstens 1/8 der Rechenzeit." },
   "optionsVideoOffHint": { "message": "Kein AI-Score für Videos." },
   "optionsShowVideoChart": { "message": "Verlauf des AI-Werts über die Laufzeit im Video-Badge zeigen" },

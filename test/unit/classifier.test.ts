@@ -19,7 +19,7 @@ interface FakeOrt {
   env: { wasm: Record<string, unknown>; webgpu: { device?: Promise<{ lost: Promise<{ message: string }> }> } };
   InferenceSession: { create: (model?: string) => Promise<unknown> };
   /** The answers of the extra model. */
-  extra: { created: number; runs: number; released: number; logit: number; selfTestLogit: number; createError: Error | null };
+  extra: { created: number; runs: number; released: number; videoFlags: number[]; logit: number; selfTestLogit: number; createError: Error | null };
   Tensor: new (type: string, data: Float32Array | Uint8Array, dims: number[]) => { data: Float32Array | Uint8Array };
 }
 
@@ -37,7 +37,7 @@ function fakeOrt(logit: number): FakeOrt {
     runError: null,
     lose: () => {},
     env: { wasm: {}, webgpu: {} },
-    extra: { created: 0, runs: 0, released: 0, logit: 0, selfTestLogit: config.extraModel.selfTestLogit, createError: null },
+    extra: { created: 0, runs: 0, released: 0, videoFlags: [], logit: 0, selfTestLogit: config.extraModel.selfTestLogit, createError: null },
     InferenceSession: {
       create: async (model) => {
         if (model?.includes(config.extraModel.name)) return extraSession(ort);
@@ -78,11 +78,13 @@ function extraSession(ort: FakeOrt) {
   ort.extra.created++;
   if (ort.extra.createError) throw ort.extra.createError;
   return {
-    inputNames: ['pixel_values'],
-    outputNames: ['logits'],
-    run: async ({ pixel_values: input }: { pixel_values: { data: Float32Array } }) => {
+    inputNames: ['pixel_values', 'video'],
+    outputNames: ['logits', 'video_logits'],
+    run: async ({ pixel_values: input, video }: { pixel_values: { data: Float32Array }; video: { data: Uint8Array } }) => {
       ort.extra.runs++;
-      return { logits: { data: new Float32Array([isSelfTest(input.data) ? ort.extra.selfTestLogit : ort.extra.logit]) } };
+      ort.extra.videoFlags.push(video.data[0]);
+      const value = isSelfTest(input.data) ? ort.extra.selfTestLogit : ort.extra.logit;
+      return { logits: { data: new Float32Array([value]) }, video_logits: { data: new Float32Array([video.data[0] ? value + 1 : 0]) } };
     },
     release: async () => {
       ort.extra.released++;
@@ -110,6 +112,7 @@ vi.mock('onnxruntime-web/jspi', () => fakes.module('gpu'));
 
 const image: PixelImage = { width: 400, height: 400, channels: 4, data: new Uint8ClampedArray(400 * 400 * 4) };
 const sigmoid = (z: number) => 1 / (1 + Math.exp(-z));
+const frameLogitOf = ({ videoCalibration }: { videoCalibration: { weight: number; bias: number } }, logit: number) => videoCalibration.weight * logit + videoCalibration.bias;
 const scoreOf = (logit: number) => sigmoid(config.calibration.bias + config.calibration.weights[0] * logit);
 
 let wasm: FakeOrt;
@@ -258,7 +261,7 @@ describe('extra views', () => {
     const withViews = wasm.runs;
     expect(withViews).toBeGreaterThan(1);
     expect(wasm.videoFlags.every((flag) => flag === 0)).toBe(true);
-    expect(await classifier.frameLogit(image)).toBeCloseTo(unclear + 1, 5);
+    expect(await classifier.frameLogit(image)).toBeCloseTo(frameLogitOf(config.models[0], unclear + 1), 5);
     expect(wasm.runs - withViews).toBe(1);
     expect(wasm.videoFlags.at(-1)).toBe(1);
   });
@@ -296,6 +299,32 @@ describe('extra model', () => {
     wasm.extra.logit = (Math.log(0.7 / 0.3) - calibration.bias) / calibration.weights[0];
     await classifier.scoreImage({ ...image, width: 800, height: 800, data: new Uint8ClampedArray(800 * 800 * 4) }, true);
     expect(wasm.extra.runs).toBe(1 + config.extraModel.cascade.shortestEdges.length);
+  });
+
+  it('scores a video frame alone, in one run with its video branch', async () => {
+    await setup({ hasGpu: false });
+    wasm.extra.logit = 3;
+    await classifier.warmUp(true);
+    const runs = wasm.runs;
+    expect(await classifier.frameLogit(image, true)).toBeCloseTo(frameLogitOf(config.extraModel, 4), 5);
+    expect(wasm.extra.videoFlags).toEqual([1]);
+    expect(wasm.runs).toBe(runs);
+  });
+
+  it('leaves video frames to the main model when its file does not load', async () => {
+    await setup({ hasGpu: false });
+    wasm.extra.createError = new Error('out of memory');
+    expect(await classifier.frameLogit(image, true)).toBeCloseTo(frameLogitOf(config.models[0], WASM_LOGIT + 1), 5);
+  });
+
+  it('stays loaded until neither images nor video frames use it', async () => {
+    await setup({ hasGpu: false });
+    await classifier.frameLogit(image, true);
+    await classifier.scoreImage(image);
+    expect(wasm.extra.released).toBe(0);
+    await classifier.frameLogit(image);
+    await vi.waitFor(() => expect(wasm.extra.released).toBe(1));
+    expect(wasm.extra.created).toBe(1);
   });
 
   it('leaves the main model alone in charge when its file does not load', async () => {
