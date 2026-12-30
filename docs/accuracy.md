@@ -174,23 +174,28 @@ Measured with a script over the 4,906 images of the model measurement and the 2,
 - **Instagram:** checked logged out in Chrome with the built add-on (2026-12-18): a reel with the label got the badge in German, English and Japanese, two reels without it did not. On Facebook the logged-out reel page shows no label, and the logged-in view is not checked.
 - **Sora logo:** found in 17 of 24 YouTube videos from searches for Sora videos (20 frames per video, read in Chrome as the add-on reads them). Of the other 7, one shows the logo too briefly, in 6 no logo was seen in a look at one frame each. No hit in 44 other YouTube videos (vlogs, football, nature, news, cooking, travel; 772 frames) and in 3,818 real images, where the highest score was 0.63; a hit needs 0.7 in two frames. The search takes about 0.1 s per frame.
 - **Checked on real pages** (Chrome with the built add-on, 2026-12-12): a labeled YouTube video, a labeled Short and a labeled TikTok video got the badge. The videos opened after them, a video with only the dubbing notice and an unlabeled TikTok video did not.
-- **AI score:** measured on YouTube videos, read in Chrome as the add-on reads them: how many reach the badge's value of 90 % ("AI?") or 97 % ("AI") at some position. The output for video frames was chosen by cross validation over its training videos and calibrated on frames of held-out clips, not on these videos. The real videos were published before 2022, except the recent ones.
+- **AI score:** measured on YouTube and TikTok videos, read in Chrome as the add-on reads them (TikTok from files): how many reach the badge's value of 90 % ("AI?") or 97 % ("AI") at some position. No video of these sets was used for training. The limits of "More quality" were tightened until few of these real videos were marked, so its zeros are no independent measurement. The real videos were published before 2023, except the recent ones.
 
-  | | from 90 % | from 97 % |
+  | | More quality: 90 % / 97 % | More performance: 90 % / 97 % |
   |---|---|---|
-  | AI videos, first 24 seconds | 41 of 53 | 23 of 53 |
-  | tutorials and other videos that only partly show AI footage, first 24 seconds | 23 of 51 | 13 of 51 |
-  | real videos, first 24 seconds | 1 of 86 | 0 of 86 |
-  | real videos of 3 to 60 minutes, five sections each | 0 of 51 | 0 of 51 |
-  | recent real videos (December 2026), 9 frames each | 0 of 47 | 0 of 47 |
+  | AI videos on YouTube, first 24 seconds | 44 / 38 of 53 | 41 / 23 of 53 |
+  | tutorials and other videos that only partly show AI footage, first 24 seconds | 21 / 13 of 51 | 23 / 13 of 51 |
+  | AI videos on YouTube of 3 to 60 minutes, five sections each | 23 / 16 of 28 | 27 / 18 of 28 |
+  | AI videos on TikTok | 57 / 46 of 77 | 54 / 35 of 77 |
+  | real videos on YouTube, first 24 seconds | 0 / 0 of 86 | 1 / 0 of 86 |
+  | real videos on YouTube of 3 to 60 minutes, five sections each | 0 / 0 of 51 | 0 / 0 of 51 |
+  | recent real videos on YouTube (December 2026), 9 frames each | 0 / 0 of 47 | 0 / 0 of 47 |
+  | real videos on TikTok | 0 / 0 of 317 | 4 / 1 of 317 |
 
-  Half of the AI videos show at least 88 % after the first frame and 94 % after four frames, half of the real ones at most 28 % and 20 %. Music videos made of heavily graded AI footage with lyrics, typography and grain are recognized only in parts: in 12 films with the character Claudia, 34 % of the positions reach 90 %, from at most 3 % in five films to 96 % in one.
-- **Load of the AI score** (whole browser while a 720p video plays, M4 Pro): in Firefox on WASM about 47 % of a CPU core with "More quality" and 10 % with "More performance", in Chrome on WebGPU about 7 % and 4 % of a core and 36 and 11 points more GPU utilization. A video frame takes about a third longer than an image (about 1 s on WASM, 0.1 s on WebGPU); where the time limit applies, as on WASM, frames are scored further apart instead of costing more.
+  Cross validation over short clips of videos that the tested model was not trained on, mean of two runs: with "More quality" 57 % of 485 YouTube uploads with an AI label reach 90 % and 38 % reach 97 % ("More performance": 51 % and 26 %), and 12 of 8,779 real videos reach 90 % (41). Most of the real ones are heavily graded, such as music videos.
+
+  With "More quality", half of the AI videos show at least 96 % after the first frame and 98 % after four frames, half of the real ones at most 4 % and 2 %. Music videos made of heavily graded AI footage with lyrics, typography and grain are recognized only in parts: in 12 films with the character Claudia, 30 % of the positions reach 90 %, from at most 5 % in six films to 93 % in two.
+- **Load of the AI score** (whole browser while a 720p video plays, M4 Pro): in Firefox on WASM about 47 % of a CPU core with "More quality" and 10 % with "More performance", in Chrome on WebGPU about 7 % and 4 % of a core and 36 and 11 points more GPU utilization. A video frame takes about 1.4 s on WASM with "More quality" and 0.8 s with "More performance", on WebGPU 0.1 s with both; where the time limit applies, as on WASM, frames are scored further apart instead of costing more.
 - **Battery on a phone** (Pixel 7 with a worn battery of 3,876 mAh, Firefox 162, 2026-12-28, 12 rounds of 20 images and 8 rounds of video frames, power above idle from the battery's own gauge): 100 images take 3.5 % (3.2–3.7) of the battery and about 6.6 s each with "More quality", 1.9 % (1.8–1.9) and about 4 s each with "More performance". While a video plays, the AI score takes 11 % (9–13) per hour with "More quality" and 3 % (2.5–3.5) with "More performance", without the playback itself.
 
 ### Limitations
 
-- More than half of the AI videos without a label or a visible mark get no warning, and AI scenes of a few seconds hardly change the value.
+- Many AI videos without a label or a visible mark get no warning, and AI scenes of a few seconds hardly change the value.
 - Videos below 360p get no AI score.
 - Uploads to video platforms are recompressed and lose their metadata.
 - A C2PA manifest that names AI only for a part of the video (an ingredient) also counts, and so does a short AI clip with a logo in a longer video.

@@ -39,7 +39,7 @@ Fine-tuning data (not shipped):
 
 ### Second model
 
-`openfake-swinv2b` is a fine-tune of the detector of the [OpenFake demo](https://huggingface.co/spaces/ComplexDataLab/OpenFakeDemo) by the OpenFake authors named above (CC BY-NC 4.0, rehosted as [openfake-swinv2-base](https://huggingface.co/bendavidsteel/openfake-swinv2-base)), itself a [SwinV2-B](https://github.com/microsoft/Swin-Transformer) by Microsoft (MIT). Its weights are the average of the original and the fine-tuned ones, quantized to 4 bits, and are under [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/) too. Fine-tuning data: OpenFake, COCO, ChartQA and the self-generated images listed above.
+`openfake-swinv2b` is a fine-tune of the detector of the [OpenFake demo](https://huggingface.co/spaces/ComplexDataLab/OpenFakeDemo) by the OpenFake authors named above (CC BY-NC 4.0, rehosted as [openfake-swinv2-base](https://huggingface.co/bendavidsteel/openfake-swinv2-base)), itself a [SwinV2-B](https://github.com/microsoft/Swin-Transformer) by Microsoft (MIT). Its weights are the average of the original and the fine-tuned ones, quantized to 4 bits, and are under [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/) too. Fine-tuning data: OpenFake, COCO, ChartQA and the self-generated images listed above. Its output for video frames is trained on the video data named in its [model card](tools/train/MODEL_CARD-extra.md).
 
 ## SynthID templates
 
