@@ -31,7 +31,7 @@
     "name": "openfake-swinv2b",
     "label": "SwinV2-B (OpenFake)",
     "repo": "s-gehring/openfake-swinv2b",
-    "revision": "pending-upload",
+    "revision": "523dada8a70f1ce5f29f68dbcb52bf5abf985a38",
     "license": "CC BY-NC 4.0",
     "dtype": "q4",
     "output": "sigmoid",
