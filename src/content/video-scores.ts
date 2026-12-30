@@ -204,7 +204,7 @@ function around(frames: Frame[], position: number, count: number, within: number
 
 function valueOf(frames: Frame[]): number {
   const certainty = frames.length / (frames.length + config.shrinkage);
-  return sigmoid((config.weight * median(frames.map(({ logit }) => logit)) + config.bias) * certainty);
+  return sigmoid(median(frames.map(({ logit }) => logit)) * certainty);
 }
 
 /** The value that the current position had at each frame, for the chart. */

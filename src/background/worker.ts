@@ -39,6 +39,7 @@ export interface FrameRequest {
   id: number;
   frame: EncodedImage;
   task: 'mark' | 'score';
+  extraModel?: boolean;
 }
 
 export interface TimedScore {
@@ -193,14 +194,14 @@ async function findMark({ id, frame }: FrameRequest): Promise<void> {
   scope.postMessage({ id, scheme, backend: activeBackend() });
 }
 
-async function scoreFrame({ id, frame }: FrameRequest): Promise<void> {
+async function scoreFrame({ id, frame, extraModel }: FrameRequest): Promise<void> {
   let logit: number | null = null;
   let ms = 0;
   try {
-    await warmUp();
+    await warmUp(extraModel);
     const started = performance.now();
     const image = await decode(frame);
-    if (image && isScorable(image)) logit = await frameLogit(image);
+    if (image && isScorable(image)) logit = await frameLogit(image, extraModel);
     ms = performance.now() - started;
   } catch (error) {
     console.error('[ai-watermark] frame score failed', error);

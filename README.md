@@ -36,7 +36,7 @@ There is no public SynthID detector. The add-on reconstructs a fixed part of the
 - **Visible Bing, Meta AI and DALL·E 2 marks:** find 33 of 41 Bing Image Creator images from a Reddit dataset (80 %), also after downscaling and recompression, 3 of 4 Meta AI images and both DALL·E 2 images with the color bar, and none of about 12,500 images without them. The Meta AI and DALL·E 2 test sets are tiny, and marks on bright or busy backgrounds and cropped images are missed.
 - **ByteDance tile pattern:** finds all 8 Doubao and Jimeng images with the pattern at the original size, also after JPEG 80, and none of about 9,100 images without it. Scaled or cropped copies are missed.
 - **Metadata:** reliable when present, but many platforms strip metadata on upload.
-- **Videos:** the metadata check finds 45 of 59 original exports of AI video generators and flags none of 181 other videos. Uploads to video platforms lose their metadata, so there only the platform's label, visible marks and the AI score count. The AI score warns about 24 of 53 AI videos on YouTube within the first 24 seconds and about 3 of 86 real ones; in longer real videos it warns at some point in 5 of 51 by mistake. The Sora logo is found in 17 of 24 YouTube videos from searches for Sora videos and in none of 44 others.
+- **Videos:** the metadata check finds 45 of 59 original exports of AI video generators and flags none of 181 other videos. Uploads to video platforms lose their metadata, so there only the platform's label, visible marks and the AI score count. The AI score marks 44 of 53 AI videos on YouTube within the first 24 seconds and 57 of 77 on TikTok, and none of the 501 real videos that its limits were tuned on; in a cross validation it marks 12 of 8,779 real ones. The Sora logo is found in 17 of 24 YouTube videos from searches for Sora videos and in none of 44 others.
 
 The badge is a hint, not proof. Full numbers and limitations are in [docs/accuracy.md](docs/accuracy.md).
 
@@ -62,7 +62,7 @@ Requires Node 22.
 
 ```bash
 npm ci
-npm run fetch-model   # downloads the model weights (99 MB) from Hugging Face and verifies the checksum
+npm run fetch-model   # downloads the model weights (131 MB) from Hugging Face and verifies the checksum
 npm run build         # builds to dist/firefox and dist/chrome
 npm start             # starts Firefox with the add-on
 npm run start:chrome  # starts Chrome with the add-on

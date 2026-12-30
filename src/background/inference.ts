@@ -107,9 +107,9 @@ export async function markInFrame(frame: EncodedImage): Promise<WatermarkScheme 
   return typeof answer === 'object' && 'scheme' in answer && !('ok' in answer) ? answer.scheme : null;
 }
 
-export async function scoreFrame(frame: EncodedImage): Promise<TimedScore> {
+export async function scoreFrame(frame: EncodedImage, extraModel: boolean): Promise<TimedScore> {
   await stalledBefore;
-  const answer = await ask<Answer>({ id: nextId++, frame, task: 'score' }, [frame.bytes]);
+  const answer = await ask<Answer>({ id: nextId++, frame, task: 'score', extraModel }, [frame.bytes]);
   return typeof answer === 'object' && 'ms' in answer ? answer : { logit: null, ms: 0 };
 }
 

@@ -10,6 +10,10 @@
       "output": "sigmoid",
       "videoInput": "video",
       "videoOutput": "video_logits",
+      "videoCalibration": {
+        "weight": 0.5872,
+        "bias": -0.2439
+      },
       "input": {
         "shortestEdge": 440,
         "crop": 384,
@@ -27,10 +31,16 @@
     "name": "openfake-swinv2b",
     "label": "SwinV2-B (OpenFake)",
     "repo": "s-gehring/openfake-swinv2b",
-    "revision": "7bd153808eaf831552426bf58738d1650b86a36c",
+    "revision": "523dada8a70f1ce5f29f68dbcb52bf5abf985a38",
     "license": "CC BY-NC 4.0",
     "dtype": "q4",
     "output": "sigmoid",
+    "videoInput": "video",
+    "videoOutput": "video_logits",
+    "videoCalibration": {
+      "weight": 0.6489,
+      "bias": -2.1602
+    },
     "input": {
       "size": [256, 256],
       "resample": "bicubic",
@@ -39,7 +49,7 @@
     },
     "selfTestLogit": 1.78456,
     "files": {
-      "model.onnx": "72515d5f4bad72ae1bfd229987e0255d495e74d56a28d2113138ee79cffc63b0"
+      "model.onnx": "10ba671e24d8acb9f1b4020dd3c0246027c6d5db316b338a463f058d291c5278"
     },
     "calibration": {
       "weights": [0.517],
@@ -72,8 +82,6 @@
   "video": {
     "minFrames": 4,
     "minShortSide": 360,
-    "weight": 0.5872,
-    "bias": -0.2439,
     "shrinkage": 0.4,
     "threshold": 0.9,
     "aiFrom": 0.97

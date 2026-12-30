@@ -115,12 +115,12 @@ describe('markInFrame', () => {
 
 describe('scoreFrame', () => {
   it('passes on the score and its duration, and no score when the worker is lost', async () => {
-    const scored = scoreFrame(image());
+    const scored = scoreFrame(image(), true);
     await vi.advanceTimersByTimeAsync(0);
     const [worker] = FakeWorker.created;
     worker.onmessage!({ data: { id: worker.requests[0].id, logit: 0.4, ms: 120, backend: worker.backend } });
     expect(await scored).toMatchObject({ logit: 0.4, ms: 120 });
-    const lost = scoreFrame(image());
+    const lost = scoreFrame(image(), true);
     await vi.advanceTimersByTimeAsync(0);
     worker.onerror!({ message: 'gone' });
     expect(await lost).toEqual({ logit: null, ms: 0 });
