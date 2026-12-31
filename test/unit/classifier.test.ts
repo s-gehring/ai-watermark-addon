@@ -10,6 +10,9 @@ interface FakeOrt {
   created: number;
   runs: number;
   videoFlags: number[];
+  /** The outputs asked for, one entry per run of either model. */
+  fetched: (readonly string[])[];
+  submit: ReturnType<typeof vi.fn>;
   released: number;
   createError: Error | null;
   createHangs: boolean;
@@ -17,8 +20,9 @@ interface FakeOrt {
   runError: Error | null;
   /** Sessions in use right now. A second one never ends, as with the real runtime on WebGPU. */
   busy: number;
+  beforeRun: () => Promise<void> | void;
   lose: (info: { message: string }) => void;
-  env: { wasm: Record<string, unknown>; webgpu: { device?: Promise<{ lost: Promise<{ message: string }> }> } };
+  env: { wasm: Record<string, unknown>; webgpu: { device?: Promise<{ lost: Promise<{ message: string }>; queue: { submit: FakeOrt['submit'] } }> } };
   InferenceSession: { create: (model?: string) => Promise<unknown> };
   /** The answers of the extra model. */
   extra: { created: number; runs: number; released: number; videoFlags: number[]; logit: number; selfTestLogit: number; createError: Error | null };
@@ -34,6 +38,7 @@ async function alone<T>(ort: FakeOrt, use: () => T): Promise<T> {
   if (ort.busy++) return new Promise(() => {});
   try {
     await new Promise((resolve) => nextTurn(resolve));
+    await ort.beforeRun();
     return use();
   } finally {
     ort.busy--;
@@ -45,12 +50,15 @@ function fakeOrt(logit: number): FakeOrt {
     created: 0,
     runs: 0,
     videoFlags: [],
+    fetched: [],
+    submit: vi.fn(),
     released: 0,
     createError: null,
     createHangs: false,
     selfTestLogit: SELF_TEST_LOGIT,
     runError: null,
     busy: 0,
+    beforeRun: () => {},
     lose: () => {},
     env: { wasm: {}, webgpu: {} },
     extra: { created: 0, runs: 0, released: 0, videoFlags: [], logit: 0, selfTestLogit: config.extraModel.selfTestLogit, createError: null },
@@ -61,12 +69,13 @@ function fakeOrt(logit: number): FakeOrt {
         if (ort.createHangs) return new Promise(() => {});
         if (ort.createError) throw ort.createError;
         const lost = new Promise<{ message: string }>((resolve) => (ort.lose = resolve));
-        ort.env.webgpu.device = Promise.resolve({ lost });
+        ort.env.webgpu.device = Promise.resolve({ lost, queue: { submit: ort.submit } });
         return {
           inputNames: ['pixel_values', 'video'],
           outputNames: ['logits', 'video_logits'],
-          run: ({ pixel_values: input, video }: { pixel_values: { data: Float32Array }; video: { data: Uint8Array } }) =>
+          run: ({ pixel_values: input, video }: { pixel_values: { data: Float32Array }; video: { data: Uint8Array } }, outputs: readonly string[]) =>
             alone(ort, () => {
+              ort.fetched.push(outputs);
               ort.runs++;
               ort.videoFlags.push(video.data[0]);
               if (ort.runError) throw ort.runError;
@@ -97,8 +106,9 @@ function extraSession(ort: FakeOrt) {
   return {
     inputNames: ['pixel_values', 'video'],
     outputNames: ['logits', 'video_logits'],
-    run: ({ pixel_values: input, video }: { pixel_values: { data: Float32Array }; video: { data: Uint8Array } }) =>
+    run: ({ pixel_values: input, video }: { pixel_values: { data: Float32Array }; video: { data: Uint8Array } }, outputs: readonly string[]) =>
       alone(ort, () => {
+        ort.fetched.push(outputs);
         ort.extra.runs++;
         ort.extra.videoFlags.push(video.data[0]);
         const value = isSelfTest(input.data) ? ort.extra.selfTestLogit : ort.extra.logit;
@@ -137,9 +147,9 @@ let wasm: FakeOrt;
 let gpu: FakeOrt;
 let classifier: typeof import('../../src/background/classifier');
 
-async function setup({ hasGpu = true, hasJspi = true, platform = 'MacIntel', url = 'moz-extension://x/worker.js' } = {}) {
+async function setup({ hasGpu = true, hasJspi = true, platform = 'MacIntel', url = 'moz-extension://x/worker.js', userAgent = 'Firefox/162.0' } = {}) {
   vi.stubGlobal('self', { location: { href: url } });
-  vi.stubGlobal('navigator', hasGpu ? { platform, gpu: {} } : { platform });
+  vi.stubGlobal('navigator', hasGpu ? { platform, userAgent, gpu: {} } : { platform, userAgent });
   vi.stubGlobal('WebAssembly', hasJspi ? { Suspending: class {} } : {});
   classifier = await import('../../src/background/classifier');
 }
@@ -223,6 +233,39 @@ describe('backend selection', () => {
     await vi.advanceTimersByTimeAsync(classifier.GPU_INIT_TIMEOUT_MS);
     expect((await scored).score).toBeCloseTo(scoreOf(WASM_LOGIT));
     expect(classifier.activeBackend()).toBe('wasm');
+  });
+});
+
+describe('results from the GPU', () => {
+  it('reads only the output it needs', async () => {
+    await setup();
+    await classifier.scoreImage(image, true);
+    expect(gpu.fetched.every((outputs) => outputs.join() === 'logits')).toBe(true);
+    await classifier.frameLogit(image);
+    await classifier.frameLogit(image, true);
+    expect(gpu.fetched.slice(-2)).toEqual([['video_logits'], ['video_logits']]);
+  });
+
+  it.each([
+    ['nudges Firefox to look for them while a run is open', 'Firefox/162.0', true],
+    ['leaves other browsers alone', 'Chrome/158.0', false],
+  ])('%s', async (_, userAgent, nudged) => {
+    await setup({ userAgent });
+    await classifier.scoreImage(image);
+    gpu.submit.mockClear();
+    vi.useFakeTimers();
+    let finish = () => {};
+    const open = new Promise<void>((resolve) => (finish = resolve));
+    gpu.beforeRun = () => open;
+    const scored = classifier.scoreImage(image);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(gpu.submit.mock.calls.length > 0).toBe(nudged);
+    finish();
+    vi.useRealTimers();
+    await scored;
+    gpu.submit.mockClear();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(gpu.submit).not.toHaveBeenCalled();
   });
 });
 
