@@ -965,9 +965,10 @@ describe('page with videos', () => {
       await driver.get(`${origin}/suspicious`);
       await driver.sleep(5000);
       expect(await visibleBadges()).toEqual([]);
-      await saveOptions({ videoCheck: 'quality' });
+      // always the main model; with 'quality' it depends on the speed of the machine which model scores the video
+      await saveOptions({ videoCheck: 'performance' });
       expect(await waitForBadges({ player: ['clean'] }, 60_000)).toMatchObject([{ text: '' }]);
-      expect(await waitForBadges({ player: ['possible'] }, 60_000)).toMatchObject([{ text: expect.stringMatching(/^AI\??\d{1,3} %$/) }]);
+      expect(await waitForBadges({ player: ['possible'] }, 90_000)).toMatchObject([{ text: expect.stringMatching(/^AI\??\d{1,3} %$/) }]);
       await waitForVideoBadge('quiet', 16);
       expect(await videoBadge()).toMatchObject({ fromRight: 6, top: 0 });
       await driver.actions().move(await badgeCenter('player')).perform();
