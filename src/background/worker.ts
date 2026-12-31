@@ -121,6 +121,9 @@ async function modelInput(displayed: EncodedImage, image: PixelImage, source: Pi
   return isLossyWebp(new Uint8Array(displayed.bytes)) ? reencodeAsJpeg(image, SUBSAMPLED_JPEG_QUALITY) : image;
 }
 
+/** Lets the model start its next run on the GPU before a check keeps this thread busy. */
+const letModelGoOn = () => new Promise<void>((resolve) => setTimeout(resolve));
+
 async function score(displayed: EncodedImage, original: EncodedImage | null, checks: Checks): Promise<Verdict> {
   const image = await decode(displayed);
   if (!image) return { ok: false, error: 'decode' };
@@ -131,9 +134,16 @@ async function score(displayed: EncodedImage, original: EncodedImage | null, che
   const metadata = checks.checkMetadata ? 'clear' : 'off';
   const target = source ?? image;
   const spectra: SpectrumCache = new Map();
+  const runModel = (input: PixelImage) => scoreImage(input, checks.extraModel);
+  // On the GPU the model leaves this thread idle, so the watermark checks run meanwhile.
+  const alongside = checks.checkWatermark && isScorable(image) && activeBackend() === 'webgpu';
+  const running = alongside ? runModel(await modelInput(displayed, image, source)) : null;
+  running?.catch(() => {});
+  if (running) await letModelGoOn();
   const provider = checks.checkWatermark ? await findSynthId(target, spectra) : null;
   if (provider === 'amazon') return { ok: true, score: 1, source: 'watermark', scheme: 'nova-canvas', metadata };
   if (provider) return { ok: true, score: 1, source: 'synthid', provider, metadata };
+  if (running) await letModelGoOn();
   const scheme = checks.checkWatermark
     ? (detectInvisibleWatermark(target) ?? detectBytedanceWatermark(target) ?? detectVisibleWatermark(target))
     : null;
@@ -141,7 +151,7 @@ async function score(displayed: EncodedImage, original: EncodedImage | null, che
   if (!isScorable(image)) return { ok: false, error: 'unsupported' };
   let scored: Awaited<ReturnType<typeof scoreImage>>;
   try {
-    scored = await scoreImage(await modelInput(displayed, image, source), checks.extraModel);
+    scored = await (running ?? runModel(await modelInput(displayed, image, source)));
   } catch (error) {
     console.error('[ai-watermark] inference failed', error);
     return { ok: false, error: 'model' };
