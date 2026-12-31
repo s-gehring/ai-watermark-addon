@@ -70,28 +70,29 @@ function kernel(inSize: number, outSize: number): Kernel {
   return { start, length, taps, weights };
 }
 
+function resampleLine(line: Float64Array, { start, length, taps, weights }: Kernel, out: Float64Array, at: number): void {
+  for (let o = 0; o < start.length; o++) {
+    const lo = start[o];
+    const offset = o * taps;
+    const count = length[o];
+    let sum = 0;
+    for (let i = 0; i < count; i++) sum += weights[offset + i] * line[lo + i];
+    out[at + o] = sum;
+  }
+}
+
 export function resampledPlanes(image: PixelImage, size: number, planes: readonly number[] = [0, 1, 2]): Float64Array[] {
   const { width, height, channels, data } = image;
   const horizontal = kernel(width, size);
   const vertical = kernel(height, size);
   const rows = YCBCR.map((_, c) => new Float64Array(planes.includes(c) ? height * size : 0));
-  const line = YCBCR.map(() => new Float64Array(width));
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const p = (y * width + x) * channels;
-      const r = data[p];
-      const g = data[p + 1];
-      const b = data[p + 2];
-      for (const c of planes) line[c][x] = YCBCR[c][0] * r + YCBCR[c][1] * g + YCBCR[c][2] * b;
-    }
-    for (let o = 0; o < size; o++) {
-      const lo = horizontal.start[o];
-      const offset = o * horizontal.taps;
-      for (const c of planes) {
-        let sum = 0;
-        for (let i = 0; i < horizontal.length[o]; i++) sum += horizontal.weights[offset + i] * line[c][lo + i];
-        rows[c][y * size + o] = sum;
-      }
+  const line = new Float64Array(width);
+  for (const c of planes) {
+    const [wr, wg, wb] = YCBCR[c];
+    const row = rows[c];
+    for (let y = 0; y < height; y++) {
+      for (let x = 0, p = y * width * channels; x < width; x++, p += channels) line[x] = wr * data[p] + wg * data[p + 1] + wb * data[p + 2];
+      resampleLine(line, horizontal, row, y * size);
     }
   }
   return rows.map((row) => {
@@ -114,33 +115,68 @@ export function resampledPlanes(image: PixelImage, size: number, planes: readonl
   });
 }
 
-export function fft(re: Float64Array, im: Float64Array): void {
-  const n = re.length;
-  for (let i = 1, j = 0; i < n; i++) {
-    let bit = n >> 1;
-    for (; j & bit; bit >>= 1) j ^= bit;
-    j ^= bit;
-    if (i < j) {
-      [re[i], re[j]] = [re[j], re[i]];
-      [im[i], im[j]] = [im[j], im[i]];
+interface Twiddles {
+  cos: Float64Array;
+  sin: Float64Array;
+  /** The bit-reversed index of each index. */
+  reversed: Int32Array;
+}
+
+const twiddlesOf = new Map<number, Twiddles>();
+
+/** The factors of the stage with butterflies of length `len` start at index `len / 2`. */
+function twiddles(n: number): Twiddles {
+  let known = twiddlesOf.get(n);
+  if (!known) {
+    known = { cos: new Float64Array(n), sin: new Float64Array(n), reversed: new Int32Array(n) };
+    for (let half = 1; half < n; half <<= 1) {
+      const angle = -Math.PI / half;
+      for (let k = 0; k < half; k++) {
+        known.cos[half + k] = Math.cos(angle * k);
+        known.sin[half + k] = Math.sin(angle * k);
+      }
+    }
+    for (let i = 1; i < n; i++) known.reversed[i] = (known.reversed[i >> 1] >> 1) | (i & 1 ? n >> 1 : 0);
+    twiddlesOf.set(n, known);
+  }
+  return known;
+}
+
+/** Transforms `count` sequences at once; element i of sequence s is at index i * count + s. */
+function fftColumns(re: Float64Array, im: Float64Array, count: number): void {
+  const n = re.length / count;
+  const { cos, sin, reversed } = twiddles(n);
+  for (let i = 0; i < n; i++) {
+    if (i >= reversed[i]) continue;
+    for (let a = i * count, b = reversed[i] * count, end = a + count; a < end; a++, b++) {
+      const r = re[a];
+      re[a] = re[b];
+      re[b] = r;
+      const m = im[a];
+      im[a] = im[b];
+      im[b] = m;
     }
   }
-  for (let len = 2; len <= n; len <<= 1) {
-    const angle = (-2 * Math.PI) / len;
-    for (let k = 0; k < len / 2; k++) {
-      const wr = Math.cos(angle * k);
-      const wi = Math.sin(angle * k);
-      for (let i = k; i < n; i += len) {
-        const j = i + len / 2;
-        const tr = re[j] * wr - im[j] * wi;
-        const ti = re[j] * wi + im[j] * wr;
-        re[j] = re[i] - tr;
-        im[j] = im[i] - ti;
-        re[i] += tr;
-        im[i] += ti;
+  for (let half = 1; half < n; half <<= 1) {
+    for (let k = 0; k < half; k++) {
+      const wr = cos[half + k];
+      const wi = sin[half + k];
+      for (let i = k; i < n; i += 2 * half) {
+        for (let a = i * count, b = (i + half) * count, end = a + count; a < end; a++, b++) {
+          const tr = re[b] * wr - im[b] * wi;
+          const ti = re[b] * wi + im[b] * wr;
+          re[b] = re[a] - tr;
+          im[b] = im[a] - ti;
+          re[a] += tr;
+          im[a] += ti;
+        }
       }
     }
   }
+}
+
+export function fft(re: Float64Array, im: Float64Array): void {
+  fftColumns(re, im, 1);
 }
 
 export function rfft2(plane: Float64Array, size: number): { re: Float64Array; im: Float64Array } {
@@ -156,17 +192,7 @@ export function rfft2(plane: Float64Array, size: number): { re: Float64Array; im
     re.set(bufRe.subarray(0, half), y * half);
     im.set(bufIm.subarray(0, half), y * half);
   }
-  for (let x = 0; x < half; x++) {
-    for (let y = 0; y < size; y++) {
-      bufRe[y] = re[y * half + x];
-      bufIm[y] = im[y * half + x];
-    }
-    fft(bufRe, bufIm);
-    for (let y = 0; y < size; y++) {
-      re[y * half + x] = bufRe[y];
-      im[y * half + x] = bufIm[y];
-    }
-  }
+  fftColumns(re, im, half);
   return { re, im };
 }
 
@@ -178,20 +204,19 @@ export function localContrast(plane: Float64Array, size: number): Float64Array {
   const out = new Float64Array(size * size);
   let total = 0;
   for (let y = 0; y < size; y++) {
+    const above = reflect(y - 1, size) * size;
+    const here = y * size;
+    const below = reflect(y + 1, size) * size;
     for (let x = 0; x < size; x++) {
-      let sum = 0;
-      let squares = 0;
-      for (let dy = -1; dy <= 1; dy++) {
-        const row = reflect(y + dy, size) * size;
-        for (let dx = -1; dx <= 1; dx++) {
-          const v = plane[row + reflect(x + dx, size)];
-          sum += v;
-          squares += v * v;
-        }
-      }
-      const mean = sum / 9;
-      const v = (plane[y * size + x] - mean) / (Math.sqrt(Math.max(squares / 9 - mean * mean, 0)) + LOCAL_CONTRAST_OFFSET);
-      out[y * size + x] = v;
+      const l = reflect(x - 1, size);
+      const r = reflect(x + 1, size);
+      const [a, b, c] = [plane[above + l], plane[above + x], plane[above + r]];
+      const [d, e, f] = [plane[here + l], plane[here + x], plane[here + r]];
+      const [g, h, i] = [plane[below + l], plane[below + x], plane[below + r]];
+      const mean = (a + b + c + d + e + f + g + h + i) / 9;
+      const squares = a * a + b * b + c * c + d * d + e * e + f * f + g * g + h * h + i * i;
+      const v = (e - mean) / (Math.sqrt(Math.max(squares / 9 - mean * mean, 0)) + LOCAL_CONTRAST_OFFSET);
+      out[here + x] = v;
       total += v;
     }
   }
