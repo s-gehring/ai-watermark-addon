@@ -78,11 +78,8 @@ const STYLE = `
 .off .value, .note { color: #a1a1aa; }
 .check > .note, .models { grid-column: 2 / -1; }
 .models { display: grid; grid-template-columns: 1fr 48px auto; gap: 4px 8px; align-items: center; margin-top: 4px; }
-.models > .note { grid-column: 1 / -1; }
 .bar { position: relative; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.15); }
 .bar > span { position: absolute; top: 0; bottom: 0; left: 0; border-radius: 2px; background: #e4e4e7; }
-.bar::after { content: ""; position: absolute; top: -2px; bottom: -2px; left: var(--threshold); width: 1px; background: #fbbf24; }
-.bar.tiered::before { content: ""; position: absolute; z-index: 1; top: -2px; bottom: -2px; left: var(--possible); width: 1px; background: #a78bfa; }
 .hint { margin-top: 10px; }
 `;
 
@@ -102,8 +99,6 @@ export interface DisplayOptions {
   showScore: boolean;
   showVideoChart: boolean;
   showChecked: boolean;
-  threshold: number;
-  possibleFrom: number | null;
 }
 
 interface Box {
@@ -127,7 +122,7 @@ export class BadgeLayer {
   private readonly screen: HTMLElement;
   private readonly details: HTMLElement;
   private readonly badges = new Map<Element, Badge>();
-  private options: DisplayOptions = { showScore: true, showVideoChart: true, showChecked: true, threshold: model.threshold, possibleFrom: null };
+  private options: DisplayOptions = { showScore: true, showVideoChart: true, showChecked: true };
   private open: Element | null = null;
   private closeTimer = 0;
   private frame = 0;
@@ -262,7 +257,7 @@ export class BadgeLayer {
     const badge = this.open && this.badges.get(this.open);
     if (!badge) return;
     const hint = text('div', 'note hint', browser.i18n.getMessage('tooltipDismiss'));
-    this.details.replaceChildren(...detailsContent(badge.state, this.options), hint);
+    this.details.replaceChildren(...detailsContent(badge.state), hint);
   }
 
   private placeDetails(anchor: HTMLElement): void {
@@ -574,7 +569,7 @@ const MODEL_RESULT = {
   clean: { headline: 'detailsClean', status: 'clear' },
 } as const;
 
-function detailsContent(state: BadgeState, options: DisplayOptions): HTMLElement[] {
+function detailsContent(state: BadgeState): HTMLElement[] {
   switch (state.kind) {
     case 'pending':
       return [text('div', 'title', browser.i18n.getMessage('tooltipPending'))];
@@ -586,7 +581,7 @@ function detailsContent(state: BadgeState, options: DisplayOptions): HTMLElement
     case 'clean':
     case 'possible':
     case 'ai':
-      return [text('div', 'title', headline(state)), checkList(state, options)];
+      return [text('div', 'title', headline(state)), checkList(state)];
   }
 }
 
@@ -595,7 +590,7 @@ function headline({ kind, verdict }: ScoredState): string {
   return browser.i18n.getMessage(verdict.source === 'model' ? MODEL_RESULT[kind].headline : 'detailsLabeledAi');
 }
 
-function checkList({ kind, verdict }: ScoredState, options: DisplayOptions): HTMLElement {
+function checkList({ kind, verdict }: ScoredState): HTMLElement {
   const message = (key: string, substitutions?: string[]) => browser.i18n.getMessage(key, substitutions);
   if (verdict.source === 'platform') {
     const note = text('div', 'note', message(`platform_${verdict.platform}`));
@@ -608,16 +603,9 @@ function checkList({ kind, verdict }: ScoredState, options: DisplayOptions): HTM
     verdict.source === 'metadata'
       ? row(message('badgeMetadata'), 'hit', message('detailsFound'), text('div', 'note', reasonText(verdict)))
       : statusRow(message('badgeMetadata'), verdict.metadata, message('detailsNoMetadata'));
-  if (verdict.source === 'frames') {
-    const note = text('div', 'note', message('detailsVideoNote', [percent(model.video.threshold), percent(model.video.aiFrom)]));
-    const list = text('ul', 'checks');
-    const value = row(message('detailsModels'), kind === 'ai' ? 'hit' : kind === 'possible' ? 'maybe' : 'off', wholePercent(verdict.score), note);
-    list.append(metadata, row(message('detailsWatermark'), 'off', message('detailsSkipped')), value);
-    return list;
-  }
   const provider = verdict.source === 'synthid' && (verdict.provider === 'openai' ? 'SynthID, OpenAI' : 'SynthID, Google');
   const watermark =
-    verdict.source === 'model'
+    verdict.source === 'model' || verdict.source === 'frames'
       ? statusRow(message('detailsWatermark'), verdict.watermark, message('detailsNoWatermark'))
       : verdict.source === 'watermark'
         ? row(
@@ -630,16 +618,17 @@ function checkList({ kind, verdict }: ScoredState, options: DisplayOptions): HTM
         : row(message('detailsWatermark'), 'off', message('detailsSkipped'));
   const models =
     verdict.source === 'model'
-      ? row(message('detailsModels'), MODEL_RESULT[kind].status, percent(verdict.score), modelTable(verdict, options))
-      : row(message('detailsModels'), 'off', message('detailsSkipped'));
+      ? row(message('detailsModels'), MODEL_RESULT[kind].status, percent(verdict.score), modelTable(verdict))
+      : verdict.source === 'frames'
+        ? row(message('detailsModels'), MODEL_RESULT[kind].status, wholePercent(verdict.score), text('div', 'note', message('detailsVideoNote')))
+        : row(message('detailsModels'), 'off', message('detailsSkipped'));
   const list = text('ul', 'checks');
   list.append(metadata, watermark, models);
   return list;
 }
 
 function statusRow(name: string, status: CheckStatus, clearText: string): HTMLElement {
-  if (status === 'clear') return row(name, 'clear', clearText);
-  return row(name, 'off', browser.i18n.getMessage(status === 'off' ? 'detailsOff' : 'detailsSkipped'));
+  return row(name, status, status === 'clear' ? clearText : browser.i18n.getMessage('detailsOff'));
 }
 
 function row(name: string, status: 'hit' | 'maybe' | 'clear' | 'off', value: string, extra?: HTMLElement): HTMLElement {
@@ -651,26 +640,17 @@ function row(name: string, status: 'hit' | 'maybe' | 'clear' | 'off', value: str
 
 const MODEL_LABELS = [...model.models, model.extraModel].map(({ label }) => label);
 
-function modelTable(verdict: ModelVerdict, { threshold, possibleFrom }: DisplayOptions): HTMLElement {
+/** Two models get points instead of percentages: the score counts both together, so it can be higher than either of them. */
+function modelTable(verdict: ModelVerdict): HTMLElement {
   const table = text('div', 'models');
+  const several = verdict.models.length > 1;
   verdict.models.forEach((score, i) => {
-    const bar = text('span', possibleFrom === null ? 'bar' : 'bar tiered');
-    bar.style.setProperty('--threshold', `${threshold * 100}%`);
-    if (possibleFrom !== null) bar.style.setProperty('--possible', `${possibleFrom * 100}%`);
+    const bar = text('span', 'bar');
     const fill = text('span');
     fill.style.width = `${score * 100}%`;
     bar.append(fill);
-    table.append(text('span', 'name', MODEL_LABELS[i]), bar, text('span', 'value', percent(score)));
+    table.append(text('span', 'name', MODEL_LABELS[i]), bar, text('span', 'value', several ? points(score) : percent(score)));
   });
-  const { weights } = verdict.models.length > model.models.length ? model.extraModel.combined : model.calibration;
-  const total = weights.reduce((sum, w) => sum + w, 0);
-  const shares = weights.map((w) => Math.round((w / total) * 100)).join(' : ');
-  const note =
-    weights.length > 1
-      ? browser.i18n.getMessage('detailsModelNote', [percent(threshold), shares])
-      : browser.i18n.getMessage('detailsThreshold', [percent(threshold)]);
-  const tier = possibleFrom === null ? '' : ` · ${browser.i18n.getMessage('detailsPossibleFrom', [percent(possibleFrom)])}`;
-  table.append(text('div', 'note', note + tier));
   return table;
 }
 
@@ -691,4 +671,11 @@ function wholePercent(value: number): string {
 function percent(value: number): string {
   percentFormat ??= new Intl.NumberFormat(browser.i18n.getUILanguage(), { style: 'percent', maximumFractionDigits: 1 });
   return percentFormat.format(value);
+}
+
+let pointsFormat: Intl.NumberFormat | null = null;
+
+function points(value: number): string {
+  pointsFormat ??= new Intl.NumberFormat(browser.i18n.getUILanguage(), { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  return `${pointsFormat.format(value * 10)} / 10`;
 }

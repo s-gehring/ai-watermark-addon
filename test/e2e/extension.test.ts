@@ -571,6 +571,7 @@ const kindOf = (badges: BadgeInfo[], owner: string) => badges.find((b) => b.owne
 interface DetailsInfo {
   rows: string[];
   models: string[];
+  values: string[];
 }
 
 async function badgeCenter(owner: string): Promise<{ x: number; y: number }> {
@@ -619,6 +620,7 @@ async function openDetails(): Promise<DetailsInfo | null> {
     return {
       rows: [...details.querySelectorAll('.check')].map((row) => row.classList[1]),
       models: [...details.querySelectorAll('.models > .name')].map((name) => name.textContent ?? ''),
+      values: [...details.querySelectorAll('.models > .value')].map((value) => value.textContent ?? ''),
     };
   });
 }
@@ -704,9 +706,10 @@ describe('content script', () => {
     expect(plain?.rows.slice(0, 2)).toEqual(['clear', 'clear']);
     expect(['hit', 'clear']).toContain(plain?.rows[2]);
     expect(plain?.models).toEqual([...model.models, model.extraModel].map((m) => m.label));
+    for (const value of plain!.values) expect(value).toMatch(/^\d+[.,]\d \/ 10$/);
 
     await driver.actions().move(await badgeCenter('meta')).perform();
-    expect(await openDetails()).toEqual({ rows: ['hit', 'off', 'off'], models: [] });
+    expect(await openDetails()).toEqual({ rows: ['hit', 'off', 'off'], models: [], values: [] });
 
     await driver.actions().move({ x: 5, y: 700 }).perform();
     await driver.sleep(400);
@@ -949,7 +952,7 @@ describe('page with videos', () => {
       ['transparent', 'ai'],
     ]);
     await driver.actions().move(await badgeCenter('aigc')).perform();
-    expect(await openDetails()).toEqual({ rows: ['hit', 'off', 'off'], models: [] });
+    expect(await openDetails()).toEqual({ rows: ['hit', 'off', 'off'], models: [], values: [] });
   }, 60_000);
 
   it('marks a playing video whose frames show the Sora logo in changing places', async () => {
@@ -972,7 +975,7 @@ describe('page with videos', () => {
       await waitForVideoBadge('quiet', 16);
       expect(await videoBadge()).toMatchObject({ fromRight: 6, top: 0 });
       await driver.actions().move(await badgeCenter('player')).perform();
-      expect((await openDetails())?.rows).toEqual(['clear', 'off', 'maybe']);
+      expect((await openDetails())?.rows).toEqual(['clear', 'clear', 'maybe']);
       await saveOptions({ videoCheck: 'off' });
       await driver.wait(async () => !(await visibleBadges()).length, 10_000);
     } finally {
