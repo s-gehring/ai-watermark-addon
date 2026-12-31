@@ -81,7 +81,7 @@ const STYLE = `
 .models > .note { grid-column: 1 / -1; }
 .bar { position: relative; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.15); }
 .bar > span { position: absolute; top: 0; bottom: 0; left: 0; border-radius: 2px; background: #e4e4e7; }
-.bar::after { content: ""; position: absolute; top: -2px; bottom: -2px; left: var(--threshold); width: 1px; background: #fbbf24; }
+.bar.marked::after { content: ""; position: absolute; top: -2px; bottom: -2px; left: var(--threshold); width: 1px; background: #fbbf24; }
 .bar.tiered::before { content: ""; position: absolute; z-index: 1; top: -2px; bottom: -2px; left: var(--possible); width: 1px; background: #a78bfa; }
 .hint { margin-top: 10px; }
 `;
@@ -651,24 +651,24 @@ function row(name: string, status: 'hit' | 'maybe' | 'clear' | 'off', value: str
 
 const MODEL_LABELS = [...model.models, model.extraModel].map(({ label }) => label);
 
+/**
+ * A single model is shown like the score it makes up. Two models get points instead of percentages and no thresholds: the score counts
+ * both together, so it can be higher than either of them.
+ */
 function modelTable(verdict: ModelVerdict, { threshold, possibleFrom }: DisplayOptions): HTMLElement {
   const table = text('div', 'models');
+  const several = verdict.models.length > 1;
   verdict.models.forEach((score, i) => {
-    const bar = text('span', possibleFrom === null ? 'bar' : 'bar tiered');
+    const bar = text('span', several ? 'bar' : possibleFrom === null ? 'bar marked' : 'bar marked tiered');
     bar.style.setProperty('--threshold', `${threshold * 100}%`);
     if (possibleFrom !== null) bar.style.setProperty('--possible', `${possibleFrom * 100}%`);
     const fill = text('span');
     fill.style.width = `${score * 100}%`;
     bar.append(fill);
-    table.append(text('span', 'name', MODEL_LABELS[i]), bar, text('span', 'value', percent(score)));
+    table.append(text('span', 'name', MODEL_LABELS[i]), bar, text('span', 'value', several ? points(score) : percent(score)));
   });
-  const { weights } = verdict.models.length > model.models.length ? model.extraModel.combined : model.calibration;
-  const total = weights.reduce((sum, w) => sum + w, 0);
-  const shares = weights.map((w) => Math.round((w / total) * 100)).join(' : ');
-  const note =
-    weights.length > 1
-      ? browser.i18n.getMessage('detailsModelNote', [percent(threshold), shares])
-      : browser.i18n.getMessage('detailsThreshold', [percent(threshold)]);
+  if (several) table.append(text('div', 'note', browser.i18n.getMessage('detailsModelNote')));
+  const note = browser.i18n.getMessage('detailsThreshold', [percent(threshold)]);
   const tier = possibleFrom === null ? '' : ` · ${browser.i18n.getMessage('detailsPossibleFrom', [percent(possibleFrom)])}`;
   table.append(text('div', 'note', note + tier));
   return table;
@@ -691,4 +691,11 @@ function wholePercent(value: number): string {
 function percent(value: number): string {
   percentFormat ??= new Intl.NumberFormat(browser.i18n.getUILanguage(), { style: 'percent', maximumFractionDigits: 1 });
   return percentFormat.format(value);
+}
+
+let pointsFormat: Intl.NumberFormat | null = null;
+
+function points(value: number): string {
+  pointsFormat ??= new Intl.NumberFormat(browser.i18n.getUILanguage(), { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  return `${pointsFormat.format(value * 10)} / 10`;
 }

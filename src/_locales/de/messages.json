@@ -84,7 +84,7 @@
   "detailsWatermarkFound": { "message": "Gefunden ($1)", "placeholders": { "1": { "content": "$1" } } },
   "detailsNoWatermark": { "message": "Nicht gefunden" },
   "detailsModels": { "message": "AI-Score" },
-  "detailsModelNote": { "message": "Schwelle $1 · Gewichtung $2", "placeholders": { "1": { "content": "$1" }, "2": { "content": "$2" } } },
+  "detailsModelNote": { "message": "Beide zählen zusammen, kein Durchschnitt." },
   "detailsThreshold": { "message": "Schwelle $1", "placeholders": { "1": { "content": "$1" } } },
   "detailsPossibleFrom": { "message": "„AI?“ ab $1", "placeholders": { "1": { "content": "$1" } } },
   "detailsSkipped": { "message": "Übersprungen" },
