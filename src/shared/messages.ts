@@ -43,7 +43,7 @@ export type VideoPlatform = 'youtube' | 'tiktok' | 'instagram' | 'facebook';
 
 export type Platform = ImagePlatform | VideoPlatform;
 
-export type CheckStatus = 'clear' | 'off' | 'skipped';
+export type CheckStatus = 'clear' | 'off';
 
 export type VerdictError = 'fetch' | 'decode' | 'model' | 'unsupported' | 'cancelled';
 
@@ -59,6 +59,7 @@ export type Verdict =
       position: number;
       duration: number;
       metadata: CheckStatus;
+      watermark: CheckStatus;
     }
   | { ok: true; score: 1; source: 'platform'; platform: Platform }
   | { ok: true; score: 1; source: 'metadata'; reason: MetadataReason }

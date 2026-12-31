@@ -975,7 +975,7 @@ describe('page with videos', () => {
       await waitForVideoBadge('quiet', 16);
       expect(await videoBadge()).toMatchObject({ fromRight: 6, top: 0 });
       await driver.actions().move(await badgeCenter('player')).perform();
-      expect((await openDetails())?.rows).toEqual(['clear', 'off', 'maybe']);
+      expect((await openDetails())?.rows).toEqual(['clear', 'clear', 'maybe']);
       await saveOptions({ videoCheck: 'off' });
       await driver.wait(async () => !(await visibleBadges()).length, 10_000);
     } finally {

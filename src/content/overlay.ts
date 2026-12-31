@@ -603,16 +603,9 @@ function checkList({ kind, verdict }: ScoredState): HTMLElement {
     verdict.source === 'metadata'
       ? row(message('badgeMetadata'), 'hit', message('detailsFound'), text('div', 'note', reasonText(verdict)))
       : statusRow(message('badgeMetadata'), verdict.metadata, message('detailsNoMetadata'));
-  if (verdict.source === 'frames') {
-    const note = text('div', 'note', message('detailsVideoNote'));
-    const list = text('ul', 'checks');
-    const value = row(message('detailsModels'), kind === 'ai' ? 'hit' : kind === 'possible' ? 'maybe' : 'off', wholePercent(verdict.score), note);
-    list.append(metadata, row(message('detailsWatermark'), 'off', message('detailsSkipped')), value);
-    return list;
-  }
   const provider = verdict.source === 'synthid' && (verdict.provider === 'openai' ? 'SynthID, OpenAI' : 'SynthID, Google');
   const watermark =
-    verdict.source === 'model'
+    verdict.source === 'model' || verdict.source === 'frames'
       ? statusRow(message('detailsWatermark'), verdict.watermark, message('detailsNoWatermark'))
       : verdict.source === 'watermark'
         ? row(
@@ -626,15 +619,16 @@ function checkList({ kind, verdict }: ScoredState): HTMLElement {
   const models =
     verdict.source === 'model'
       ? row(message('detailsModels'), MODEL_RESULT[kind].status, percent(verdict.score), modelTable(verdict))
-      : row(message('detailsModels'), 'off', message('detailsSkipped'));
+      : verdict.source === 'frames'
+        ? row(message('detailsModels'), MODEL_RESULT[kind].status, wholePercent(verdict.score), text('div', 'note', message('detailsVideoNote')))
+        : row(message('detailsModels'), 'off', message('detailsSkipped'));
   const list = text('ul', 'checks');
   list.append(metadata, watermark, models);
   return list;
 }
 
 function statusRow(name: string, status: CheckStatus, clearText: string): HTMLElement {
-  if (status === 'clear') return row(name, 'clear', clearText);
-  return row(name, 'off', browser.i18n.getMessage(status === 'off' ? 'detailsOff' : 'detailsSkipped'));
+  return row(name, status, status === 'clear' ? clearText : browser.i18n.getMessage('detailsOff'));
 }
 
 function row(name: string, status: 'hit' | 'maybe' | 'clear' | 'off', value: string, extra?: HTMLElement): HTMLElement {

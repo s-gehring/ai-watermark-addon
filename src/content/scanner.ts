@@ -1,5 +1,5 @@
 import model from '../../model.json';
-import { CANCELLED, isFlagged, isPossible, type BackgroundRequest, type CheckStatus, type FrameScore, type FrameStats, type MetadataReason, type Verdict, type WatermarkScheme } from '../shared/messages';
+import { CANCELLED, isFlagged, isPossible, type BackgroundRequest, type FrameScore, type FrameStats, type MetadataReason, type Verdict, type WatermarkScheme } from '../shared/messages';
 import { checksChanged, possibleFrom, type Settings } from '../shared/settings';
 import { hasBackgroundImage, imageUrlOf, isLargeEnough, knownOriginals, largerVariantsOf } from './candidates';
 import { shadowRootOf } from './dom';
@@ -246,7 +246,7 @@ export class Scanner {
     }
     if (this.settings.checkWatermark) this.frames.watch(video, key);
     if (this.settings.videoCheck !== 'off') this.scores.watch(video, key);
-    if (this.settings.checkMetadata && isDirectFile(url)) {
+    if (this.settings.checkMetadata) {
       void videoLabel(url).then((reason) => {
         if (!reason || this.checkedUrl.get(video) !== key) return;
         this.unwatch(video);
@@ -258,7 +258,7 @@ export class Scanner {
   private onVideoMark(video: HTMLVideoElement, key: string, scheme: WatermarkScheme): void {
     if (this.checkedUrl.get(video) !== key) return;
     this.scores.unwatch(video);
-    this.layer.set(video, { kind: 'ai', verdict: { ok: true, score: 1, source: 'watermark', scheme, metadata: this.videoMetadata(key) } });
+    this.layer.set(video, { kind: 'ai', verdict: { ok: true, score: 1, source: 'watermark', scheme, metadata: this.settings.checkMetadata ? 'clear' : 'off' } });
   }
 
   private onVideoValue(video: HTMLVideoElement, key: string, value: VideoValue | 'pending' | null): void {
@@ -270,15 +270,12 @@ export class Scanner {
     } else {
       // only the current position counts: "AI?" and "AI" need at least minFrames frames around it
       const { now, sure, ...rest } = value;
-      const verdict = { ok: true, source: 'frames', score: now, ...rest, metadata: this.videoMetadata(key) } as const;
+      const metadata = this.settings.checkMetadata ? 'clear' : 'off';
+      const watermark = this.settings.checkWatermark ? 'clear' : 'off';
+      const verdict = { ok: true, source: 'frames', score: now, ...rest, metadata, watermark } as const;
       const kind = !sure || now < model.video.threshold ? 'clean' : now < model.video.aiFrom ? 'possible' : 'ai';
       this.layer.set(video, { kind, verdict });
     }
-  }
-
-  private videoMetadata(url: string): CheckStatus {
-    if (!this.settings.checkMetadata) return 'off';
-    return isDirectFile(url) ? 'clear' : 'skipped';
   }
 
   private unwatch(video: HTMLVideoElement): void {
@@ -384,10 +381,6 @@ async function scoreFrame(bytes: ArrayBuffer): Promise<FrameScore> {
   const request: BackgroundRequest = { type: 'video-score', bytes };
   const answer = (await browser.runtime.sendMessage(request).catch(() => undefined)) as FrameScore | undefined;
   return answer ?? { logit: null, wait: FRAME_RETRY_MS };
-}
-
-function isDirectFile(url: string): boolean {
-  return /^https?:/.test(url);
 }
 
 function notify(request: BackgroundRequest): void {
