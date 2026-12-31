@@ -72,7 +72,7 @@
   "detailsVideoAi": { "message": "Diese Stelle des Videos ist wahrscheinlich AI-generiert" },
   "detailsVideoPossible": { "message": "Diese Stelle des Videos könnte AI-generiert sein" },
   "detailsVideoClean": { "message": "Gerade keine klaren Hinweise auf AI" },
-  "detailsVideoNote": { "message": "Wert an der aktuellen Stelle · „AI?“ ab $1, „AI“ ab $2", "placeholders": { "1": { "content": "$1" }, "2": { "content": "$2" } } },
+  "detailsVideoNote": { "message": "Wert an der aktuellen Stelle" },
   "detailsLabeledAi": { "message": "Als AI-generiert gekennzeichnet" },
   "detailsClean": { "message": "Wahrscheinlich nicht AI-generiert" },
   "detailsFailed": { "message": "Konnte nicht geprüft werden" },

@@ -604,7 +604,7 @@ function checkList({ kind, verdict }: ScoredState): HTMLElement {
       ? row(message('badgeMetadata'), 'hit', message('detailsFound'), text('div', 'note', reasonText(verdict)))
       : statusRow(message('badgeMetadata'), verdict.metadata, message('detailsNoMetadata'));
   if (verdict.source === 'frames') {
-    const note = text('div', 'note', message('detailsVideoNote', [percent(model.video.threshold), percent(model.video.aiFrom)]));
+    const note = text('div', 'note', message('detailsVideoNote'));
     const list = text('ul', 'checks');
     const value = row(message('detailsModels'), kind === 'ai' ? 'hit' : kind === 'possible' ? 'maybe' : 'off', wholePercent(verdict.score), note);
     list.append(metadata, row(message('detailsWatermark'), 'off', message('detailsSkipped')), value);
