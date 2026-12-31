@@ -63,9 +63,9 @@ export class Scanner {
   }
 
   start(): void {
-    const { showScore, showChecked, showVideoChart, threshold, videoCheck } = this.settings;
+    const { showScore, showChecked, showVideoChart, videoCheck } = this.settings;
     this.scores.level = videoCheck;
-    this.layer.setOptions({ showScore, showChecked, showVideoChart, threshold, possibleFrom: possibleFrom(this.settings) });
+    this.layer.setOptions({ showScore, showChecked, showVideoChart });
     this.shadowRoots = new WeakSet();
     this.mo.observe(document.documentElement, OBSERVED);
     for (const type of LOAD_EVENTS) document.addEventListener(type, this.onLoad, true);
