@@ -15,6 +15,8 @@ interface FakeOrt {
   createHangs: boolean;
   selfTestLogit: number;
   runError: Error | null;
+  /** Sessions in use right now. A second one never ends, as with the real runtime on WebGPU. */
+  busy: number;
   lose: (info: { message: string }) => void;
   env: { wasm: Record<string, unknown>; webgpu: { device?: Promise<{ lost: Promise<{ message: string }> }> } };
   InferenceSession: { create: (model?: string) => Promise<unknown> };
@@ -24,6 +26,19 @@ interface FakeOrt {
 }
 
 const isSelfTest = (data: Float32Array) => data.length > 1 && data[1] === Math.fround(Math.sin(12.9898) * 2);
+
+/** Kept from before any test fakes the timers. */
+const nextTurn = setImmediate;
+
+async function alone<T>(ort: FakeOrt, use: () => T): Promise<T> {
+  if (ort.busy++) return new Promise(() => {});
+  try {
+    await new Promise((resolve) => nextTurn(resolve));
+    return use();
+  } finally {
+    ort.busy--;
+  }
+}
 
 function fakeOrt(logit: number): FakeOrt {
   const ort: FakeOrt = {
@@ -35,6 +50,7 @@ function fakeOrt(logit: number): FakeOrt {
     createHangs: false,
     selfTestLogit: SELF_TEST_LOGIT,
     runError: null,
+    busy: 0,
     lose: () => {},
     env: { wasm: {}, webgpu: {} },
     extra: { created: 0, runs: 0, released: 0, videoFlags: [], logit: 0, selfTestLogit: config.extraModel.selfTestLogit, createError: null },
@@ -49,14 +65,15 @@ function fakeOrt(logit: number): FakeOrt {
         return {
           inputNames: ['pixel_values', 'video'],
           outputNames: ['logits', 'video_logits'],
-          run: async ({ pixel_values: input, video }: { pixel_values: { data: Float32Array }; video: { data: Uint8Array } }) => {
-            ort.runs++;
-            ort.videoFlags.push(video.data[0]);
-            if (ort.runError) throw ort.runError;
-            const value = isSelfTest(input.data) ? ort.selfTestLogit : logit;
-            // as the model's If node: the video branch runs only when asked, else the output is 0
-            return { logits: { data: new Float32Array([value]) }, video_logits: { data: new Float32Array([video.data[0] ? value + 1 : 0]) } };
-          },
+          run: ({ pixel_values: input, video }: { pixel_values: { data: Float32Array }; video: { data: Uint8Array } }) =>
+            alone(ort, () => {
+              ort.runs++;
+              ort.videoFlags.push(video.data[0]);
+              if (ort.runError) throw ort.runError;
+              const value = isSelfTest(input.data) ? ort.selfTestLogit : logit;
+              // as the model's If node: the video branch runs only when asked, else the output is 0
+              return { logits: { data: new Float32Array([value]) }, video_logits: { data: new Float32Array([video.data[0] ? value + 1 : 0]) } };
+            }),
           release: async () => {
             ort.released++;
           },
@@ -80,12 +97,13 @@ function extraSession(ort: FakeOrt) {
   return {
     inputNames: ['pixel_values', 'video'],
     outputNames: ['logits', 'video_logits'],
-    run: async ({ pixel_values: input, video }: { pixel_values: { data: Float32Array }; video: { data: Uint8Array } }) => {
-      ort.extra.runs++;
-      ort.extra.videoFlags.push(video.data[0]);
-      const value = isSelfTest(input.data) ? ort.extra.selfTestLogit : ort.extra.logit;
-      return { logits: { data: new Float32Array([value]) }, video_logits: { data: new Float32Array([video.data[0] ? value + 1 : 0]) } };
-    },
+    run: ({ pixel_values: input, video }: { pixel_values: { data: Float32Array }; video: { data: Uint8Array } }) =>
+      alone(ort, () => {
+        ort.extra.runs++;
+        ort.extra.videoFlags.push(video.data[0]);
+        const value = isSelfTest(input.data) ? ort.extra.selfTestLogit : ort.extra.logit;
+        return { logits: { data: new Float32Array([value]) }, video_logits: { data: new Float32Array([video.data[0] ? value + 1 : 0]) } };
+      }),
     release: async () => {
       ort.extra.released++;
     },
@@ -205,6 +223,35 @@ describe('backend selection', () => {
     await vi.advanceTimersByTimeAsync(classifier.GPU_INIT_TIMEOUT_MS);
     expect((await scored).score).toBeCloseTo(scoreOf(WASM_LOGIT));
     expect(classifier.activeBackend()).toBe('wasm');
+  });
+});
+
+describe('overlapping requests', () => {
+  it('uses the sessions one after another, so that images and video frames do not block each other on WebGPU', async () => {
+    await setup();
+    await classifier.scoreImage(image);
+    const { create } = gpu.InferenceSession;
+    gpu.InferenceSession.create = (model) => alone(gpu, () => create(model));
+    const [first, frame, second, extraFrame] = await Promise.all([
+      classifier.scoreImage(image, true),
+      classifier.frameLogit(image),
+      classifier.scoreImage(image, true),
+      classifier.frameLogit(image, true),
+    ]);
+    expect(first.models).toHaveLength(2);
+    expect(second).toEqual(first);
+    expect(frame).toBeCloseTo(frameLogitOf(config.models[0], GPU_LOGIT + 1), 5);
+    expect(extraFrame).toBeCloseTo(frameLogitOf(config.extraModel, gpu.extra.logit + 1), 5);
+    expect(classifier.activeBackend()).toBe('webgpu');
+  });
+
+  it('goes on with the next request after a run that failed', async () => {
+    await setup({ hasGpu: false });
+    wasm.runError = new Error('out of memory');
+    const failed = classifier.scoreImage(image);
+    await expect(failed).rejects.toThrow('out of memory');
+    wasm.runError = null;
+    expect((await classifier.scoreImage(image)).score).toBeCloseTo(scoreOf(WASM_LOGIT));
   });
 });
 

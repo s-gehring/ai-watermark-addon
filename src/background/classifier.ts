@@ -28,6 +28,8 @@ interface Runtime {
   /** The extra model, loaded with the first image that asks for it. */
   extra?: Promise<wasmOrt.InferenceSession>;
   extraFailed?: boolean;
+  /** Settles once every use of the sessions so far has ended. */
+  idle: Promise<unknown>;
 }
 
 interface Cascade {
@@ -60,19 +62,27 @@ async function loadClassifier(ort: Ort, backend: Backend, model: ModelEntry): Pr
   return { session, id2label: (await res.json()).id2label };
 }
 
+/** Uses the sessions of a runtime one after another: on WebGPU two overlapping runs, as of an image and a video frame, never end. */
+function inTurn<T>(runtime: Runtime, use: () => Promise<T>): Promise<T> {
+  const turn = runtime.idle.then(use);
+  runtime.idle = turn.catch(() => {});
+  return turn;
+}
+
 async function createRuntime(ort: Ort, backend: Backend, wasmFile: string): Promise<Runtime> {
   ort.env.wasm.wasmPaths = { wasm: assetUrl(`ort/${wasmFile}`) };
   ort.env.wasm.numThreads = 1;
-  return { backend, ort, classifiers: await Promise.all(config.models.map((model) => loadClassifier(ort, backend, model))) };
+  const classifiers = await Promise.all(config.models.map((model) => loadClassifier(ort, backend, model)));
+  return { backend, ort, classifiers, idle: Promise.resolve() };
 }
 
 function release(runtime: Runtime): void {
-  for (const { session } of runtime.classifiers) void session.release().catch(() => {});
+  for (const { session } of runtime.classifiers) void inTurn(runtime, () => session.release()).catch(() => {});
   releaseExtra(runtime);
 }
 
 function releaseExtra(runtime: Runtime): void {
-  void runtime.extra?.then((session) => session.release()).catch(() => {});
+  void runtime.extra?.then((session) => inTurn(runtime, () => session.release())).catch(() => {});
   runtime.extra = undefined;
 }
 
@@ -194,7 +204,7 @@ function feedsOf(ort: Ort, session: wasmOrt.InferenceSession, model: ModelEntry,
 
 async function run(runtime: Runtime, index: number, input: Float32Array, video = false): Promise<wasmOrt.InferenceSession.OnnxValueMapType> {
   const { session } = runtime.classifiers[index];
-  return session.run(feedsOf(runtime.ort, session, config.models[index], input, video));
+  return inTurn(runtime, () => session.run(feedsOf(runtime.ort, session, config.models[index], input, video)));
 }
 
 async function modelLogit(runtime: Runtime, index: number, input: Float32Array): Promise<number> {
@@ -219,8 +229,8 @@ async function cascadeLogit(
   return logit;
 }
 
-async function runExtra({ ort }: Runtime, session: wasmOrt.InferenceSession, input: Float32Array, video = false): Promise<wasmOrt.InferenceSession.OnnxValueMapType> {
-  return session.run(feedsOf(ort, session, extraModel, input, video));
+async function runExtra(runtime: Runtime, session: wasmOrt.InferenceSession, input: Float32Array, video = false): Promise<wasmOrt.InferenceSession.OnnxValueMapType> {
+  return inTurn(runtime, () => session.run(feedsOf(runtime.ort, session, extraModel, input, video)));
 }
 
 async function extraModelLogit(runtime: Runtime, session: wasmOrt.InferenceSession, input: Float32Array): Promise<number> {
@@ -229,7 +239,7 @@ async function extraModelLogit(runtime: Runtime, session: wasmOrt.InferenceSessi
 }
 
 async function loadExtra(runtime: Runtime): Promise<wasmOrt.InferenceSession> {
-  const { session } = await loadClassifier(runtime.ort, runtime.backend, extraModel);
+  const { session } = await inTurn(runtime, () => loadClassifier(runtime.ort, runtime.backend, extraModel));
   if (runtime.backend === 'webgpu') {
     const [width, height] = inputShape(extraModel.input as InputSpec);
     checkSelfTest(await extraModelLogit(runtime, session, selfTestInput(width, height)), extraModel.selfTestLogit);
