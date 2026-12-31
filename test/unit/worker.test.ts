@@ -2,7 +2,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PixelImage } from '../../src/background/preprocess';
 import type { FrameRequest, WorkerCommand, WorkerRequest, WorkerResponse } from '../../src/background/worker';
 
-const classifier = vi.hoisted(() => ({ activeBackend: () => 'wasm', decodeImage: vi.fn(), frameLogit: vi.fn(), reencodeAsJpeg: vi.fn(), scoreImage: vi.fn(), warmUp: vi.fn() }));
+const classifier = vi.hoisted(() => ({ activeBackend: vi.fn(), decodeImage: vi.fn(), frameLogit: vi.fn(), reencodeAsJpeg: vi.fn(), scoreImage: vi.fn(), warmUp: vi.fn() }));
 const synthid = vi.hoisted(() => ({ detectSynthId: vi.fn(), searchCroppedSynthId: vi.fn() }));
 const noMark = vi.hoisted(() => () => null);
 const invisible = vi.hoisted(() => ({ detectInvisibleWatermark: vi.fn() }));
@@ -64,6 +64,7 @@ beforeEach(() => {
     const [width, height] = new Uint16Array(await blob.arrayBuffer());
     return { width, height, channels: 4, data: new Uint8ClampedArray(width * height * 4) };
   });
+  classifier.activeBackend.mockReturnValue('wasm');
   classifier.reencodeAsJpeg.mockResolvedValue(REENCODED);
   classifier.scoreImage.mockResolvedValue({ score: 0.1, models: [0.1] });
   synthid.detectSynthId.mockReturnValue(null);
@@ -97,6 +98,26 @@ describe('worker', () => {
     await run([...displayed], original && [...original]);
     expect(classifier.reencodeAsJpeg).not.toHaveBeenCalled();
     expect(sizeOf(classifier.scoreImage.mock.calls[0][0])).toEqual([...displayed]);
+  });
+
+  it.each([
+    ['starts the model before the watermark checks on the GPU, which leaves the thread idle', 'webgpu', 1],
+    ['starts the model after the watermark checks on the CPU', 'wasm', 0],
+  ])('%s', async (_, backend, runsBefore) => {
+    classifier.activeBackend.mockReturnValue(backend);
+    synthid.detectSynthId.mockImplementationOnce(() => {
+      expect(classifier.scoreImage).toHaveBeenCalledTimes(runsBefore);
+      return null;
+    });
+    expect((await run([400, 300], null, true)).verdict).toMatchObject({ ok: true, source: 'model', score: 0.1 });
+    expect(classifier.scoreImage).toHaveBeenCalledExactlyOnceWith(expect.anything(), true);
+  });
+
+  it('answers with a watermark without waiting for the model or its errors', async () => {
+    classifier.activeBackend.mockReturnValue('webgpu');
+    synthid.detectSynthId.mockReturnValue('google');
+    classifier.scoreImage.mockReturnValueOnce(new Promise(() => {})).mockRejectedValueOnce(new Error('broken model'));
+    for (let i = 0; i < 2; i++) expect((await run([400, 300], null, true)).verdict).toMatchObject({ source: 'synthid', provider: 'google' });
   });
 
   it('answers an image with AI metadata at once and holds every other image until it is told to score', async () => {
