@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SAVE_DELAY_MS } from '../../src/background/verdict-cache';
 import type { BackgroundRequest, Verdict } from '../../src/shared/messages';
 
 const prepare = vi.hoisted(() => vi.fn());
@@ -8,7 +9,7 @@ const settings = vi.hoisted(() => ({ changed: (_: { checkMetadata: boolean; chec
 vi.mock('../../src/background/inference', () => ({ prepare, WORKER_LOST }));
 vi.mock('../../src/background/platform-lookup', () => ({ PlatformLookup: class {} }));
 vi.mock('../../src/shared/settings', async (original) => ({
-  checksChanged: (await original<typeof import('../../src/shared/settings')>()).checksChanged,
+  checksOf: (await original<typeof import('../../src/shared/settings')>()).checksOf,
   loadSettings: async () => ({ checkMetadata: true, checkWatermark: true }),
   onSettingsChanged: (listener: typeof settings.changed) => {
     settings.changed = listener;
@@ -21,13 +22,15 @@ const CANCELLED: Verdict = { ok: false, error: 'cancelled' };
 const FAILED: Verdict = { ok: false, error: 'model' };
 const STATS = { flagged: 0, possible: 0, clean: 0, pending: 0, failed: 0 };
 
-type Sender = { tab: { id: number }; frameId: number };
+type Sender = { tab: { id: number; incognito?: boolean }; frameId: number };
 
 let onMessage: (message: BackgroundRequest, sender: Sender) => Promise<Verdict> | undefined;
 let onTabRemoved: (tabId: number) => void;
 let fetched: ReturnType<typeof vi.fn>;
 const tabsQuery = vi.fn(async (_: object) => [{ id: 1 }]);
 let nextId = 0;
+let session: Record<string, unknown> = {};
+let inFirefox = false;
 
 const from = (tabId: number, frameId = 0): Sender => ({ tab: { id: tabId }, frameId });
 const classify = (url: string, sender: Sender) => onMessage({ type: 'classify', id: nextId++, url, page: 'https://page.test/' }, sender)!;
@@ -66,19 +69,26 @@ async function waiting(url: string, sender: Sender): Promise<{ answer: Promise<V
   return { answer, image };
 }
 
-beforeEach(async () => {
+async function startEngine(): Promise<void> {
   vi.resetModules();
-  prepare.mockReset();
-  fetched = vi.fn(async () => new Response(new Uint8Array([1, 2, 3]), { headers: { 'content-type': 'image/jpeg' } }));
-  vi.stubGlobal('fetch', fetched);
   vi.stubGlobal('browser', {
     tabs: {
       query: tabsQuery,
       onRemoved: { addListener: (listener: typeof onTabRemoved) => (onTabRemoved = listener) },
     },
-    runtime: { onMessage: { addListener: (listener: typeof onMessage) => (onMessage = listener) } },
+    runtime: { onMessage: { addListener: (listener: typeof onMessage) => (onMessage = listener) }, ...(inFirefox && { getBrowserInfo: () => {} }) },
+    storage: { session: { get: async () => session, set: async (items: object) => void Object.assign(session, structuredClone(items)) } },
   });
   await import('../../src/background/engine');
+}
+
+beforeEach(async () => {
+  session = {};
+  inFirefox = false;
+  prepare.mockReset();
+  fetched = vi.fn(async () => new Response(new Uint8Array([1, 2, 3]), { headers: { 'content-type': 'image/jpeg' } }));
+  vi.stubGlobal('fetch', fetched);
+  await startEngine();
 });
 
 afterEach(() => vi.unstubAllGlobals());
@@ -174,6 +184,37 @@ describe('background', () => {
     expect(await before.answer).toEqual(CLEAN);
     expect(await classify('https://a.test/1.jpg', from(3))).toEqual(LABELED);
     expect(fetched).toHaveBeenCalledTimes(2);
+  });
+
+  it('still knows its verdicts after Firefox suspended the background page, but only those of the same checks', async () => {
+    vi.useFakeTimers();
+    inFirefox = true;
+    await startEngine();
+    prepare.mockResolvedValue(LABELED);
+    const dataUrl = `data:image/png;base64,${'A'.repeat(5000)}`;
+    for (const url of ['https://a.test/1.jpg', dataUrl]) expect(await classify(url, from(1))).toEqual(LABELED);
+    await vi.advanceTimersByTimeAsync(SAVE_DELAY_MS);
+    vi.useRealTimers();
+    await startEngine();
+    prepare.mockResolvedValue(CLEAN);
+    expect(await classify('https://a.test/1.jpg', from(1))).toEqual(LABELED);
+    expect(prepare).toHaveBeenCalledTimes(2);
+    expect(await classify(dataUrl, from(1))).toEqual(CLEAN);
+    settings.changed({ checkMetadata: false, checkWatermark: true });
+    expect(await classify('https://a.test/1.jpg', from(1))).toEqual(CLEAN);
+  });
+
+  it('never stores the verdicts of private windows', async () => {
+    vi.useFakeTimers();
+    inFirefox = true;
+    await startEngine();
+    prepare.mockResolvedValue(LABELED);
+    await classify('https://a.test/private.jpg', { tab: { id: 1, incognito: true }, frameId: 0 });
+    await classify('https://a.test/1.jpg', from(2));
+    await vi.advanceTimersByTimeAsync(SAVE_DELAY_MS);
+    vi.useRealTimers();
+    expect(JSON.stringify(session)).toContain('https://a.test/1.jpg');
+    expect(JSON.stringify(session)).not.toContain('private');
   });
 
   it('loads an image again and hands it to the worker once more when the worker was lost while it took the image', async () => {

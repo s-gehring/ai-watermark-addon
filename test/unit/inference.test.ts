@@ -46,14 +46,15 @@ let scoreFrame: typeof import('../../src/background/inference').scoreFrame;
 let LOST: typeof import('../../src/background/inference').WORKER_LOST;
 let timeout: number;
 let keepAwake: number;
+let keepLoaded: number;
 let stored: Record<string, unknown>;
-const getPlatformInfo = vi.fn(async () => ({}));
+const getPlatformInfo = vi.fn(async () => ({ os: 'mac' }));
 
 async function startBackground(): Promise<void> {
   vi.resetModules();
   FakeWorker.created = [];
   FakeWorker.gpu = true;
-  ({ prepare, markInFrame, scoreFrame, WORKER_LOST: LOST, STALL_TIMEOUT_MS: timeout, KEEP_AWAKE_MS: keepAwake } = await import('../../src/background/inference'));
+  ({ prepare, markInFrame, scoreFrame, WORKER_LOST: LOST, STALL_TIMEOUT_MS: timeout, KEEP_AWAKE_MS: keepAwake, KEEP_LOADED_MS: keepLoaded } = await import('../../src/background/inference'));
 }
 
 async function request(): Promise<{ prepared: ReturnType<typeof prepare> }> {
@@ -301,6 +302,26 @@ describe('prepare', () => {
     await vi.advanceTimersByTimeAsync(3 * keepAwake);
     expect(scored()).toEqual(CLEAN);
     expect(getPlatformInfo).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ['keeps the models loaded in Firefox for a while after the last image', 'mac', true],
+    ['lets Firefox suspend the background page on a phone, where memory is short', 'android', false],
+  ])('%s', async (_, os, keeps) => {
+    Object.assign(browser.runtime, { getBrowserInfo: () => {} });
+    getPlatformInfo.mockResolvedValue({ os });
+    await startBackground();
+    const waiting = await held();
+    void waiting.score();
+    FakeWorker.created[0].answer(1);
+    getPlatformInfo.mockClear();
+    await vi.advanceTimersByTimeAsync(3 * keepAwake);
+    expect(getPlatformInfo).toHaveBeenCalledTimes(keeps ? 3 : 0);
+    await vi.advanceTimersByTimeAsync(keepLoaded);
+    getPlatformInfo.mockClear();
+    await vi.advanceTimersByTimeAsync(3 * keepAwake);
+    expect(getPlatformInfo).not.toHaveBeenCalled();
+    getPlatformInfo.mockResolvedValue({ os: 'mac' });
   });
 
   it('starts on WASM when a model run hung before the background page was suspended', async () => {

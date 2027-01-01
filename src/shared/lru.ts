@@ -20,6 +20,10 @@ export class LruCache<K, V> {
     }
   }
 
+  entries(): IterableIterator<[K, V]> {
+    return this.map.entries();
+  }
+
   clear(): void {
     this.map.clear();
   }
