@@ -26,7 +26,7 @@
   },
   "license": "MIT",
   "devDependencies": {
-    "@huggingface/transformers": "^4.3.2",
+    "@huggingface/transformers": "^4.4.0",
     "@types/firefox-webext-browser": "^143.0.1",
     "@types/node": "^26.6.12",
     "@types/selenium-webdriver": "^4.35.7",
@@ -36,7 +36,7 @@
     "onnxruntime-web": "1.31.1",
     "selenium-webdriver": "^4.55.0",
     "sharp": "^0.35.6",
-    "typescript": "^7.0.2",
+    "typescript": "^7.1.2",
     "vitest": "^5.1.2",
     "web-ext": "^10.10.0"
   },
