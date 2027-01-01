@@ -1,3 +1,5 @@
-- Checks images about twice as fast in Firefox on Macs with Apple chips.
-- Fixes image checks in Firefox on Macs that hung for up to a minute while a video played. After that the add-on stayed slow and used more of the processor until Firefox was restarted.
-- Finds more AI videos and marks fewer real ones: the second model now scores videos too. "More performance" in the settings keeps to the smaller model. The add-on grows to about 128 MB.
+- Checks pages with many images more than three times as fast in Firefox on Macs with Apple chips.
+- Shows results at once in Firefox on pages you already visited, until you close it. On computers, Firefox also no longer reloads the models after every short pause, which takes about 0.25 GB more memory.
+- Skips the second model for images that are clearly real, which helps on Windows, Linux and phones too.
+- Makes the details panel simpler: it no longer shows thresholds, and with two models it gives each one points out of 10 instead of a percentage.
+- Shows the same checks in the same words for videos as for images.
