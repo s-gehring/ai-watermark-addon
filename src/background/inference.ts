@@ -122,6 +122,10 @@ function ask<T extends Answer = ImageAnswer>(message: WorkerRequest | FrameReque
   });
 }
 
+export function usesGpu(): boolean {
+  return backend === 'webgpu';
+}
+
 export async function markInFrame(frame: EncodedImage): Promise<WatermarkScheme | null> {
   await stalledBefore;
   const answer = await ask<Answer>({ id: nextId++, frame, task: 'mark' }, [frame.bytes]);

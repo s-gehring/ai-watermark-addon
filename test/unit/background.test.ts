@@ -3,10 +3,11 @@ import { SAVE_DELAY_MS } from '../../src/background/verdict-cache';
 import type { BackgroundRequest, Verdict } from '../../src/shared/messages';
 
 const prepare = vi.hoisted(() => vi.fn());
+const usesGpu = vi.hoisted(() => vi.fn(() => false));
 const WORKER_LOST = vi.hoisted(() => Symbol('worker lost'));
 const settings = vi.hoisted(() => ({ changed: (_: { checkMetadata: boolean; checkWatermark: boolean }) => {} }));
 
-vi.mock('../../src/background/inference', () => ({ prepare, WORKER_LOST }));
+vi.mock('../../src/background/inference', () => ({ prepare, usesGpu, WORKER_LOST }));
 vi.mock('../../src/background/platform-lookup', () => ({ PlatformLookup: class {} }));
 vi.mock('../../src/shared/settings', async (original) => ({
   checksOf: (await original<typeof import('../../src/shared/settings')>()).checksOf,
@@ -85,6 +86,7 @@ async function startEngine(): Promise<void> {
 beforeEach(async () => {
   session = {};
   inFirefox = false;
+  usesGpu.mockReturnValue(false);
   prepare.mockReset();
   fetched = vi.fn(async () => new Response(new Uint8Array([1, 2, 3]), { headers: { 'content-type': 'image/jpeg' } }));
   vi.stubGlobal('fetch', fetched);
@@ -215,6 +217,19 @@ describe('background', () => {
     vi.useRealTimers();
     expect(JSON.stringify(session)).toContain('https://a.test/1.jpg');
     expect(JSON.stringify(session)).not.toContain('private');
+  });
+
+  it('takes a second image into work on the GPU while the first is scored, on the CPU only one', async () => {
+    for (const [gpu, started] of [[false, 0], [true, 1]] as const) {
+      await startEngine();
+      usesGpu.mockReturnValue(gpu);
+      const first = await running('https://a.test/1.jpg', from(1));
+      const second = await waiting('https://a.test/2.jpg', from(1));
+      await new Promise((resolve) => setTimeout(resolve));
+      expect(second.image.score).toHaveBeenCalledTimes(started);
+      first.finish();
+      await vi.waitFor(() => expect(second.image.score).toHaveBeenCalledTimes(1));
+    }
   });
 
   it('loads an image again and hands it to the worker once more when the worker was lost while it took the image', async () => {

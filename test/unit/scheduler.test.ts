@@ -118,7 +118,7 @@ describe('JobBoard', () => {
 });
 
 describe('Lane', () => {
-  const lane = (front: number[], concurrency?: number) => new Lane(async () => new Set(front), concurrency);
+  const lane = (front: number[], concurrency = 1) => new Lane(async () => new Set(front), () => concurrency);
 
   async function order(queue: Lane, jobs: Record<string, Job>): Promise<string[]> {
     const ran: string[] = [];

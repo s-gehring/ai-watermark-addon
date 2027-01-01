@@ -106,7 +106,7 @@ export class Lane {
 
   constructor(
     private readonly activeTabs: ActiveTabs,
-    private readonly concurrency = 1,
+    private readonly concurrency = () => 1,
   ) {}
 
   async run<T>(job: Job, task: () => Promise<T>): Promise<T | null> {
@@ -127,7 +127,7 @@ export class Lane {
     if (this.picking) return;
     this.picking = true;
     try {
-      while (this.releaseDropped() && this.running < this.concurrency) {
+      while (this.releaseDropped() && this.running < this.concurrency()) {
         const activeTabs = await this.activeTabs();
         if (!this.releaseDropped()) break;
         let next = 0;

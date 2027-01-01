@@ -1,23 +1,12 @@
 import modelConfig from '../../model.json';
-import synthIdConfig from '../../synthid.json';
 import { SUBSAMPLED_JPEG_QUALITY } from '../shared/jpeg';
-import type { SynthIdProvider, Verdict, WatermarkScheme } from '../shared/messages';
-import { activeBackend, decodeImage, frameLogit, reencodeAsJpeg, scoreImage, warmUp, type Backend } from './classifier';
-import { detectBytedanceWatermark } from './bytedance-watermark';
-import { detectInvisibleWatermark } from './invisible-watermark';
+import type { CheckStatus, Verdict, WatermarkScheme } from '../shared/messages';
+import { activeBackend, decodeImage, frameLogit, reencodeAsJpeg, scoreImage, warmUp, type Backend, type ModelScore } from './classifier';
 import { isLossyWebp } from './format';
+import { searchMarks, type RunningSearch } from './marks-pool';
 import { detectAiMetadata } from './metadata';
 import { couldBeSourceOf, fitWithin, isScorable, scoresVariant, VARIANT_SCORING, type PixelImage } from './preprocess';
-import {
-  detectSynthId,
-  searchCroppedSynthId,
-  type CropSearchConfig,
-  type SpectrumCache,
-  type SynthIdDetector,
-  type TemplateProvider,
-} from './synthid';
 import { detectVideoMark } from './video-marks';
-import { detectVisibleWatermark } from './visible-watermark';
 
 export interface Checks {
   checkMetadata: boolean;
@@ -59,51 +48,6 @@ const scope = self as unknown as {
   onmessage: ((event: MessageEvent<WorkerRequest | FrameRequest | WorkerCommand>) => void) | null;
 };
 const held = new Map<number, WorkerRequest>();
-let detectors: Promise<SynthIdDetector[]> | null = null;
-
-async function loadDetector(entry: (typeof synthIdConfig.templates)[number]): Promise<SynthIdDetector> {
-  const res = await fetch(new URL(`synthid-templates/${entry.file}`, self.location.href));
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const bytes = new Uint8Array(await res.arrayBuffer());
-  const count = bytes.length / 2;
-  return {
-    provider: entry.provider as TemplateProvider,
-    threshold: entry.threshold,
-    prescreen: entry.prescreen,
-    cropSearch: entry.cropSearch,
-    size: entry.size,
-    weightScale: entry.weightScale,
-    minChannelStd: entry.minChannelStd,
-    weights: bytes.subarray(0, count),
-    phases: bytes.subarray(count),
-  };
-}
-
-function loadDetectors(): Promise<SynthIdDetector[]> {
-  detectors ??= Promise.all(synthIdConfig.templates.map(loadDetector)).catch((error) => {
-    detectors = null;
-    throw error;
-  });
-  return detectors;
-}
-
-async function findSynthId(image: PixelImage, spectra: SpectrumCache): Promise<TemplateProvider | null> {
-  try {
-    return detectSynthId(image, await loadDetectors(), spectra);
-  } catch (error) {
-    console.error('[ai-watermark] SynthID check failed', error);
-    return null;
-  }
-}
-
-async function findCroppedSynthId(image: PixelImage, spectra: SpectrumCache): Promise<SynthIdProvider | null> {
-  try {
-    return searchCroppedSynthId(image, await loadDetectors(), synthIdConfig.cropSearch as CropSearchConfig, spectra);
-  } catch (error) {
-    console.error('[ai-watermark] SynthID crop search failed', error);
-    return null;
-  }
-}
 
 async function decode({ bytes, type }: EncodedImage): Promise<PixelImage | null> {
   try {
@@ -121,9 +65,6 @@ async function modelInput(displayed: EncodedImage, image: PixelImage, source: Pi
   return isLossyWebp(new Uint8Array(displayed.bytes)) ? reencodeAsJpeg(image, SUBSAMPLED_JPEG_QUALITY) : image;
 }
 
-/** Lets the model start its next run on the GPU before a check keeps this thread busy. */
-const letModelGoOn = () => new Promise<void>((resolve) => setTimeout(resolve));
-
 async function score(displayed: EncodedImage, original: EncodedImage | null, checks: Checks): Promise<Verdict> {
   const image = await decode(displayed);
   if (!image) return { ok: false, error: 'decode' };
@@ -132,34 +73,32 @@ async function score(displayed: EncodedImage, original: EncodedImage | null, che
   const reason = original && source && checks.checkMetadata ? detectAiMetadata(new Uint8Array(original.bytes)) : null;
   if (reason) return { ok: true, score: 1, source: 'metadata', reason };
   const metadata = checks.checkMetadata ? 'clear' : 'off';
-  const target = source ?? image;
-  const spectra: SpectrumCache = new Map();
-  const runModel = (input: PixelImage) => scoreImage(input, checks.extraModel);
-  // On the GPU the model leaves this thread idle, so the watermark checks run meanwhile.
-  const alongside = checks.checkWatermark && isScorable(image) && activeBackend() === 'webgpu';
-  const running = alongside ? runModel(await modelInput(displayed, image, source)) : null;
-  running?.catch(() => {});
-  if (running) await letModelGoOn();
-  const provider = checks.checkWatermark ? await findSynthId(target, spectra) : null;
-  if (provider === 'amazon') return { ok: true, score: 1, source: 'watermark', scheme: 'nova-canvas', metadata };
-  if (provider) return { ok: true, score: 1, source: 'synthid', provider, metadata };
-  if (running) await letModelGoOn();
-  const scheme = checks.checkWatermark
-    ? (detectInvisibleWatermark(target) ?? detectBytedanceWatermark(target) ?? detectVisibleWatermark(target))
-    : null;
-  if (scheme) return { ok: true, score: 1, source: 'watermark', scheme, metadata };
-  if (!isScorable(image)) return { ok: false, error: 'unsupported' };
-  let scored: Awaited<ReturnType<typeof scoreImage>>;
+  const runModel = async () => scoreImage(await modelInput(displayed, image, source), checks.extraModel);
+  const search = checks.checkWatermark ? searchMarks(source ?? image) : null;
   try {
-    scored = await (running ?? runModel(await modelInput(displayed, image, source)));
+    return await verdictOf(search, isScorable(image) ? runModel : null, metadata);
+  } finally {
+    search?.end();
+  }
+}
+
+/** A watermark decides alone. On the GPU the model runs meanwhile; on the CPU it waits, because a watermark saves its much longer run. */
+async function verdictOf(search: RunningSearch | null, runModel: (() => Promise<ModelScore>) | null, metadata: CheckStatus): Promise<Verdict> {
+  const running = search && runModel && activeBackend() === 'webgpu' ? runModel() : null;
+  running?.catch(() => {});
+  const mark = await search?.found;
+  if (mark) return { ok: true, score: 1, ...mark, metadata };
+  if (!runModel) return { ok: false, error: 'unsupported' };
+  let scored: ModelScore;
+  try {
+    scored = await (running ?? runModel());
   } catch (error) {
     console.error('[ai-watermark] inference failed', error);
     return { ok: false, error: 'model' };
   }
-  if (!checks.checkWatermark) return { ok: true, ...scored, source: 'model', metadata, watermark: 'off' };
-  const cropped = scored.score >= modelConfig.cascade.band[0] ? await findCroppedSynthId(target, spectra) : null;
-  if (cropped) return { ok: true, score: 1, source: 'synthid', provider: cropped, metadata };
-  return { ok: true, ...scored, source: 'model', metadata, watermark: 'clear' };
+  const cropped = scored.score >= modelConfig.cascade.band[0] ? await search?.findCropped() : null;
+  if (cropped) return { ok: true, score: 1, ...cropped, metadata };
+  return { ok: true, ...scored, source: 'model', metadata, watermark: search ? 'clear' : 'off' };
 }
 
 function failed(error: unknown): Verdict {

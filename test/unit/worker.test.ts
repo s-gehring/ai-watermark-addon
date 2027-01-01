@@ -3,19 +3,16 @@ import type { PixelImage } from '../../src/background/preprocess';
 import type { FrameRequest, WorkerCommand, WorkerRequest, WorkerResponse } from '../../src/background/worker';
 
 const classifier = vi.hoisted(() => ({ activeBackend: vi.fn(), decodeImage: vi.fn(), frameLogit: vi.fn(), reencodeAsJpeg: vi.fn(), scoreImage: vi.fn(), warmUp: vi.fn() }));
-const synthid = vi.hoisted(() => ({ detectSynthId: vi.fn(), searchCroppedSynthId: vi.fn() }));
-const noMark = vi.hoisted(() => () => null);
-const invisible = vi.hoisted(() => ({ detectInvisibleWatermark: vi.fn() }));
+const search = vi.hoisted(() => ({ start: vi.fn(), findCropped: vi.fn(), end: vi.fn() }));
 const marks = vi.hoisted(() => ({ detectVideoMark: vi.fn() }));
 const metadata = vi.hoisted(() => ({ detectAiMetadata: vi.fn() }));
 
 vi.mock('../../src/background/classifier', () => classifier);
-vi.mock('../../src/background/synthid', () => synthid);
-vi.mock('../../src/background/invisible-watermark', () => invisible);
+vi.mock('../../src/background/marks-pool', () => ({
+  searchMarks: (image: PixelImage) => ({ found: search.start(image), findCropped: search.findCropped, end: search.end }),
+}));
 vi.mock('../../src/background/metadata', () => metadata);
 vi.mock('../../src/background/video-marks', () => marks);
-vi.mock('../../src/background/bytedance-watermark', () => ({ detectBytedanceWatermark: noMark }));
-vi.mock('../../src/background/visible-watermark', () => ({ detectVisibleWatermark: noMark }));
 
 const REENCODED = { width: 1, height: 1, channels: 4, data: [0, 0, 0, 255] } satisfies PixelImage;
 type Scored = Extract<WorkerResponse, { verdict: unknown }>;
@@ -53,7 +50,6 @@ const sizeOf = ({ width, height }: PixelImage) => [width, height];
 
 beforeAll(async () => {
   vi.stubGlobal('self', scope);
-  vi.stubGlobal('fetch', async () => new Response(new Uint8Array(2)));
   await import('../../src/background/worker');
 });
 
@@ -67,9 +63,8 @@ beforeEach(() => {
   classifier.activeBackend.mockReturnValue('wasm');
   classifier.reencodeAsJpeg.mockResolvedValue(REENCODED);
   classifier.scoreImage.mockResolvedValue({ score: 0.1, models: [0.1] });
-  synthid.detectSynthId.mockReturnValue(null);
-  synthid.searchCroppedSynthId.mockReturnValue(null);
-  invisible.detectInvisibleWatermark.mockReturnValue(null);
+  search.start.mockResolvedValue(null);
+  search.findCropped.mockResolvedValue(null);
   metadata.detectAiMetadata.mockReturnValue(null);
 });
 
@@ -85,7 +80,7 @@ describe('worker', () => {
 
   it('keeps the unmodified variant for the watermark checks', async () => {
     await run([400, 300], [1600, 1200], true);
-    expect(sizeOf(synthid.detectSynthId.mock.calls[0][0])).toEqual([1600, 1200]);
+    expect(sizeOf(search.start.mock.calls[0][0])).toEqual([1600, 1200]);
     expect(classifier.scoreImage).toHaveBeenCalledExactlyOnceWith(REENCODED, true);
   });
 
@@ -101,23 +96,36 @@ describe('worker', () => {
   });
 
   it.each([
-    ['starts the model before the watermark checks on the GPU, which leaves the thread idle', 'webgpu', 1],
-    ['starts the model after the watermark checks on the CPU', 'wasm', 0],
+    ['runs the model during the watermark checks on the GPU', 'webgpu', 1],
+    ['runs the model after the watermark checks on the CPU, where a watermark saves the long run', 'wasm', 0],
   ])('%s', async (_, backend, runsBefore) => {
     classifier.activeBackend.mockReturnValue(backend);
-    synthid.detectSynthId.mockImplementationOnce(() => {
-      expect(classifier.scoreImage).toHaveBeenCalledTimes(runsBefore);
-      return null;
-    });
-    expect((await run([400, 300], null, true)).verdict).toMatchObject({ ok: true, source: 'model', score: 0.1 });
+    let finish = (_: null) => {};
+    search.start.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+    const answer = run([400, 300], null, true);
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(classifier.scoreImage).toHaveBeenCalledTimes(runsBefore);
+    finish(null);
+    expect((await answer).verdict).toMatchObject({ ok: true, source: 'model', score: 0.1, watermark: 'clear' });
     expect(classifier.scoreImage).toHaveBeenCalledExactlyOnceWith(expect.anything(), true);
+    expect(search.end).toHaveBeenCalledTimes(1);
   });
 
   it('answers with a watermark without waiting for the model or its errors', async () => {
     classifier.activeBackend.mockReturnValue('webgpu');
-    synthid.detectSynthId.mockReturnValue('google');
+    search.start.mockResolvedValueOnce({ source: 'synthid', provider: 'google' }).mockResolvedValueOnce({ source: 'watermark', scheme: 'nova-canvas' });
     classifier.scoreImage.mockReturnValueOnce(new Promise(() => {})).mockRejectedValueOnce(new Error('broken model'));
-    for (let i = 0; i < 2; i++) expect((await run([400, 300], null, true)).verdict).toMatchObject({ source: 'synthid', provider: 'google' });
+    expect((await run([400, 300], null, true)).verdict).toEqual({ ok: true, score: 1, source: 'synthid', provider: 'google', metadata: 'off' });
+    expect((await run([400, 300], null, true)).verdict).toEqual({ ok: true, score: 1, source: 'watermark', scheme: 'nova-canvas', metadata: 'off' });
+    expect(search.end).toHaveBeenCalledTimes(2);
+  });
+
+  it('looks for a cropped SynthID only in suspicious images', async () => {
+    search.findCropped.mockResolvedValue({ source: 'synthid', provider: 'openai' });
+    expect((await run([400, 300], null, true)).verdict).toMatchObject({ source: 'model' });
+    classifier.scoreImage.mockResolvedValue({ score: 0.6, models: [0.6] });
+    expect((await run([400, 300], null, true)).verdict).toMatchObject({ source: 'synthid', provider: 'openai' });
+    expect(search.findCropped).toHaveBeenCalledTimes(1);
   });
 
   it('answers an image with AI metadata at once and holds every other image until it is told to score', async () => {
@@ -158,7 +166,7 @@ describe('worker', () => {
     expect(classifier.frameLogit).toHaveBeenLastCalledWith(expect.anything(), true);
     expect(classifier.scoreImage).not.toHaveBeenCalled();
     expect(marks.detectVideoMark).not.toHaveBeenCalled();
-    expect(synthid.detectSynthId).not.toHaveBeenCalled();
+    expect(search.start).not.toHaveBeenCalled();
     now.mockRestore();
   });
 
@@ -190,9 +198,7 @@ describe('worker', () => {
 
   it('answers with a model error when a check throws, and keeps answering afterwards', async () => {
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
-    invisible.detectInvisibleWatermark.mockImplementationOnce(() => {
-      throw new Error('broken check');
-    });
+    search.start.mockRejectedValueOnce(new Error('broken check'));
     expect((await run([400, 300], null, true)).verdict).toEqual({ ok: false, error: 'model' });
     metadata.detectAiMetadata.mockImplementationOnce(() => {
       throw new Error('broken parser');

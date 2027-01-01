@@ -1,7 +1,7 @@
 import { LruCache } from '../shared/lru';
 import { CANCELLED, type BackgroundRequest, type FrameScore, type MetadataReason, type Verdict } from '../shared/messages';
 import { checksOf, loadSettings, onSettingsChanged, type Settings } from '../shared/settings';
-import { markInFrame, prepare, scoreFrame, WORKER_LOST } from './inference';
+import { markInFrame, prepare, scoreFrame, usesGpu, WORKER_LOST } from './inference';
 import { PageBudget } from './page-budget';
 import { PlatformLookup } from './platform-lookup';
 import { firstResult } from './queue';
@@ -19,8 +19,9 @@ const MAX_LABEL_REQUESTS_PER_PAGE = 10;
 const verdicts = new VerdictCache();
 const videoLabels = new LruCache<string, { reason: MetadataReason | null }>(500);
 const board = new JobBoard<Verdict>();
-const inference = new Lane(activeTabs);
-const originals = new Lane(activeTabs, 2);
+/** On the GPU a second image is prepared and checked for watermarks while the model scores the first. */
+const inference = new Lane(activeTabs, () => (usesGpu() ? 2 : 1));
+const originals = new Lane(activeTabs, () => 2);
 const originalBudget = new PageBudget(MAX_ORIGINAL_BYTES_PER_PAGE);
 const labelBudget = new PageBudget(MAX_LABEL_REQUESTS_PER_PAGE);
 const paidForOriginal = new WeakMap<Job, number>();
