@@ -41,6 +41,8 @@ export const GPU_PLATFORMS = ['Mac'];
 export const GPU_INIT_TIMEOUT_MS = 15_000;
 export const SELF_TEST_TOLERANCE = 0.01;
 const NUDGE_MS = 4;
+/** Keeps the position biases of the extra model as small tables; written out they would take more than 100 MB. */
+const MAX_FOLDED_BYTES = '200000';
 
 /** What the extra model is in use for; it stays loaded while one of them wants it. */
 const extraFor = { images: false, frames: false };
@@ -56,6 +58,7 @@ const onnxFile = (model: ModelEntry) => Object.keys(model.files).find((file) => 
 async function loadClassifier(ort: Ort, backend: Backend, model: ModelEntry): Promise<Classifier> {
   const session = await ort.InferenceSession.create(assetUrl(`models/${model.name}/${onnxFile(model)}`), {
     executionProviders: [backend],
+    extra: { optimization: { constant_folding_max_output_size_in_bytes: MAX_FOLDED_BYTES } },
   });
   if (!('config.json' in model.files)) return { session };
   const res = await fetch(assetUrl(`models/${model.name}/config.json`));
@@ -285,7 +288,8 @@ async function scoreWith(runtime: Runtime, image: PixelImage, useExtra: boolean)
   const input = config.models[0].input as InputSpec;
   const logit = await cascadeLogit(image, input, input, calibration, cascade, (view) => modelLogit(runtime, 0, view));
   const models = modelProbabilities([logit], calibration);
-  const extra = await extraIfWanted(runtime, 'images', useExtra);
+  // For an image that is this clear the extra model hardly ever changes the result.
+  const extra = logit < extraModel.neededFrom ? null : await extraIfWanted(runtime, 'images', useExtra);
   if (!extra) return { score: calibratedProbability([logit], calibration), models };
   const second = await cascadeLogit(
     image,

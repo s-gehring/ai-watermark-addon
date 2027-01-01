@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import model from '../../model.json';
-import { checksChanged, DEFAULT_SETTINGS, fromStorage, isActiveOn, normalizeSettings, possibleFrom, toStorage } from '../../src/shared/settings';
+import { checksOf, DEFAULT_SETTINGS, fromStorage, isActiveOn, normalizeSettings, possibleFrom, toStorage } from '../../src/shared/settings';
 
 describe('normalizeSettings', () => {
   it('falls back to defaults for missing or invalid input', () => {
@@ -68,12 +68,12 @@ describe('possibleFrom', () => {
   });
 });
 
-describe('checksChanged', () => {
-  it('drops verdicts when a check or the extra model is switched, not when only the display changes', () => {
+describe('checksOf', () => {
+  it('tells verdicts apart by the checks and the extra model, not by how they are displayed', () => {
     for (const key of ['checkMetadata', 'checkWatermark', 'extraModel'] as const) {
-      expect(checksChanged(DEFAULT_SETTINGS, { ...DEFAULT_SETTINGS, [key]: !DEFAULT_SETTINGS[key] })).toBe(true);
+      expect(checksOf({ ...DEFAULT_SETTINGS, [key]: !DEFAULT_SETTINGS[key] })).not.toBe(checksOf(DEFAULT_SETTINGS));
     }
-    expect(checksChanged(DEFAULT_SETTINGS, { ...DEFAULT_SETTINGS, showScore: false, threshold: 0.5 })).toBe(false);
+    expect(checksOf({ ...DEFAULT_SETTINGS, showScore: false, threshold: 0.5 })).toBe(checksOf(DEFAULT_SETTINGS));
   });
 });
 

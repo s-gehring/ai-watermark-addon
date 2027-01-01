@@ -1,12 +1,13 @@
 import { LruCache } from '../shared/lru';
 import { CANCELLED, type BackgroundRequest, type FrameScore, type MetadataReason, type Verdict } from '../shared/messages';
-import { checksChanged, loadSettings, onSettingsChanged, type Settings } from '../shared/settings';
-import { markInFrame, prepare, scoreFrame, WORKER_LOST } from './inference';
+import { checksOf, loadSettings, onSettingsChanged, type Settings } from '../shared/settings';
+import { markInFrame, prepare, scoreFrame, usesGpu, WORKER_LOST } from './inference';
 import { PageBudget } from './page-budget';
 import { PlatformLookup } from './platform-lookup';
 import { firstResult } from './queue';
 import { JobBoard, Lane, type Asker, type Job } from './scheduler';
 import { aiLabelOfVideo, rangeLoader } from './video-metadata';
+import { VerdictCache } from './verdict-cache';
 import { VideoPace } from './video-pace';
 import type { EncodedImage } from './worker';
 
@@ -15,11 +16,12 @@ const MAX_ORIGINAL_BYTES = 16 * 1024 * 1024;
 const MAX_ORIGINAL_BYTES_PER_PAGE = 64 * 1024 * 1024;
 const MAX_LABEL_REQUESTS_PER_PAGE = 10;
 
-const cache = new LruCache<string, Verdict>(2000);
+const verdicts = new VerdictCache();
 const videoLabels = new LruCache<string, { reason: MetadataReason | null }>(500);
 const board = new JobBoard<Verdict>();
-const inference = new Lane(activeTabs);
-const originals = new Lane(activeTabs, 2);
+/** On the GPU a second image is prepared and checked for watermarks while the model scores the first. */
+const inference = new Lane(activeTabs, () => (usesGpu() ? 2 : 1));
+const originals = new Lane(activeTabs, () => 2);
 const originalBudget = new PageBudget(MAX_ORIGINAL_BYTES_PER_PAGE);
 const labelBudget = new PageBudget(MAX_LABEL_REQUESTS_PER_PAGE);
 const paidForOriginal = new WeakMap<Job, number>();
@@ -27,15 +29,8 @@ const platformLookup = new PlatformLookup();
 const videoPace = new VideoPace();
 
 let settings: Settings | null = null;
-let checksVersion = 0;
-const settingsReady = loadSettings().then((s) => (settings = s));
-onSettingsChanged((s) => {
-  const checksToggled = settings && checksChanged(settings, s);
-  settings = s;
-  if (!checksToggled) return;
-  cache.clear();
-  checksVersion++;
-});
+const ready = Promise.all([loadSettings(), verdicts.load()]).then(([loaded]) => void (settings ??= loaded));
+onSettingsChanged((s) => (settings = s));
 
 async function activeTabs(): Promise<ReadonlySet<number>> {
   const tabs = await browser.tabs.query({ active: true, lastFocusedWindow: true }).catch(() => []);
@@ -72,7 +67,7 @@ function fetchOriginal(candidates: string[], job: Job): Promise<EncodedImage | n
   });
 }
 
-async function attempt({ url, bytes, original }: ClassifyRequest, job: Job): Promise<Verdict | typeof WORKER_LOST> {
+async function attempt({ url, bytes, original }: ClassifyRequest, job: Job, { checkMetadata, checkWatermark, extraModel }: Settings): Promise<Verdict | typeof WORKER_LOST> {
   const [fetched, larger] = await Promise.all([
     bytes ? { bytes, type: '' } : fetchBytes(url, job.signal),
     original ? fetchOriginal(original, job) : null,
@@ -80,7 +75,6 @@ async function attempt({ url, bytes, original }: ClassifyRequest, job: Job): Pro
   if (job.dropped) return CANCELLED;
   if (!fetched) return { ok: false, error: 'fetch' };
   if (fetched.type.includes('svg')) return { ok: false, error: 'unsupported' };
-  const { checkMetadata, checkWatermark, extraModel } = settings!;
   const prepared = await prepare(fetched, larger, { checkMetadata, checkWatermark, extraModel });
   if (prepared === WORKER_LOST || 'ok' in prepared) return prepared;
   const verdict = await inference.run(job, prepared.score);
@@ -89,22 +83,23 @@ async function attempt({ url, bytes, original }: ClassifyRequest, job: Job): Pro
   return CANCELLED;
 }
 
-async function classify(request: ClassifyRequest, job: Job): Promise<Verdict> {
-  await settingsReady;
-  let outcome = await attempt(request, job);
+async function classify(request: ClassifyRequest, job: Job, settings: Settings): Promise<Verdict> {
+  let outcome = await attempt(request, job, settings);
   const canLoadAgain = !request.bytes;
-  if (outcome === WORKER_LOST && canLoadAgain) outcome = await attempt(request, job);
+  if (outcome === WORKER_LOST && canLoadAgain) outcome = await attempt(request, job, settings);
   return outcome === WORKER_LOST ? { ok: false, error: 'model' } : outcome;
 }
 
-function classifyCached(request: ClassifyRequest, asker: Asker): Promise<Verdict> {
-  const hit = cache.get(request.url);
+function classifyCached(request: ClassifyRequest, asker: Asker, isPrivate: boolean): Promise<Verdict> {
+  if (!settings) return ready.then(() => classifyCached(request, asker, isPrivate));
+  const current = settings;
+  const key = `${checksOf(current)} ${request.url}`;
+  const hit = verdicts.get(key);
   if (hit) return Promise.resolve(hit);
-  const version = checksVersion;
-  return board.join(`${version} ${request.url}`, asker, async (job) => {
-    const verdict = await classify(request, job);
+  return board.join(key, asker, async (job) => {
+    const verdict = await classify(request, job, current);
     const final = verdict.ok || verdict.error === 'unsupported' || verdict.error === 'decode';
-    if (final && version === checksVersion) cache.set(request.url, verdict);
+    if (final) verdicts.set(key, verdict, isPrivate);
     return verdict;
   });
 }
@@ -118,7 +113,7 @@ async function videoLabel(url: string): Promise<MetadataReason | null> {
 }
 
 async function scoreVideoFrame(frame: EncodedImage): Promise<FrameScore> {
-  await settingsReady;
+  await ready;
   return videoPace.run(settings!.videoCheck, (extraModel) => scoreFrame(frame, extraModel));
 }
 
@@ -132,7 +127,7 @@ browser.runtime.onMessage.addListener((message: unknown, sender) => {
   const request = message as BackgroundRequest;
   const [tabId, frameId] = [sender.tab?.id ?? -1, sender.frameId ?? 0];
   if (request?.type === 'classify') {
-    return classifyCached(request, { tabId, frameId, id: request.id, page: request.page });
+    return classifyCached(request, { tabId, frameId, id: request.id, page: request.page }, sender.tab?.incognito ?? false);
   }
   if (request?.type === 'video-label') return videoLabel(request.url).catch(() => null);
   if (request?.type === 'video-frame') return markInFrame({ bytes: request.bytes, type: 'image/jpeg' });

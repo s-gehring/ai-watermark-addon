@@ -81,9 +81,9 @@ export function isActiveOn(settings: Settings, hostname: string): boolean {
   return settings.enabled && !settings.disabledHosts.includes(normalizeHost(hostname));
 }
 
-/** Whether verdicts found under one of the settings no longer hold under the other. */
-export function checksChanged(a: Settings, b: Settings): boolean {
-  return a.checkMetadata !== b.checkMetadata || a.checkWatermark !== b.checkWatermark || a.extraModel !== b.extraModel;
+/** Names the checks that decide about an image; verdicts found under other ones do not hold. */
+export function checksOf({ checkMetadata, checkWatermark, extraModel }: Settings): string {
+  return [checkMetadata, checkWatermark, extraModel].map(Number).join('');
 }
 
 export function possibleFrom(settings: Settings): number | null {

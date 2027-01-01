@@ -1,8 +1,10 @@
 import type { Verdict, WatermarkScheme } from '../shared/messages';
+import { mayBeSuspended } from './lifetime';
 import type { Checks, EncodedImage, FrameRequest, TimedScore, WorkerCommand, WorkerRequest, WorkerResponse } from './worker';
 
 export const STALL_TIMEOUT_MS = 60_000;
 export const KEEP_AWAKE_MS = 10_000;
+export const KEEP_LOADED_MS = 5 * 60_000;
 const STALLED_KEY = 'modelStalled';
 
 export const WORKER_LOST = Symbol('worker lost');
@@ -40,6 +42,14 @@ const stalledBefore = browser.storage.session.get(STALLED_KEY).then(
   () => {},
 );
 
+/** On phones memory is too short to keep the models loaded without need. */
+const keepsLoaded = mayBeSuspended()
+  ? browser.runtime.getPlatformInfo().then(
+      ({ os }) => os !== 'android',
+      () => false,
+    )
+  : Promise.resolve(false);
+
 // Only a call into the parent process resets the idle timer that suspends this event page; timers and open requests do not.
 function stayAwake(): void {
   void browser.runtime.getPlatformInfo().catch(() => {});
@@ -48,9 +58,20 @@ function stayAwake(): void {
 function watchForStall(): void {
   clearTimeout(stallTimer);
   clearInterval(keepAwake);
-  if (!pending.size) return;
+  if (!pending.size) {
+    if (worker) void keepLoaded();
+    return;
+  }
   stallTimer = setTimeout(onStall, STALL_TIMEOUT_MS);
   keepAwake = setInterval(stayAwake, KEEP_AWAKE_MS);
+}
+
+/** Loading the models takes about two seconds, so they stay loaded for a while after the last image. */
+async function keepLoaded(): Promise<void> {
+  if (!(await keepsLoaded) || pending.size) return;
+  const until = performance.now() + KEEP_LOADED_MS;
+  clearInterval(keepAwake);
+  keepAwake = setInterval(() => (performance.now() < until ? stayAwake() : clearInterval(keepAwake)), KEEP_AWAKE_MS);
 }
 
 function settle(id: number, answer: Answer): void {
@@ -99,6 +120,10 @@ function ask<T extends Answer = ImageAnswer>(message: WorkerRequest | FrameReque
     if (scores || pending.size === 1) watchForStall();
     ensureWorker().postMessage(message, transfer);
   });
+}
+
+export function usesGpu(): boolean {
+  return backend === 'webgpu';
 }
 
 export async function markInFrame(frame: EncodedImage): Promise<WatermarkScheme | null> {

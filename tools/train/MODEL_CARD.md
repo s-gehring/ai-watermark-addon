@@ -13,7 +13,7 @@ tags:
 
 # Detectra fine-tuned on OpenFake
 
-AI-generated image detector bundled with the Firefox add-on [AI Watermark](https://github.com/s-gehring/ai-watermark-addon). A ViT-S/16 at 384 px binary classifier, exported to ONNX for ONNX Runtime Web with the weights quantized to 8 bits (MatMulNBits, block size 16, asymmetric).
+AI-generated image detector bundled with the Firefox add-on [AI Watermark](https://github.com/s-gehring/ai-watermark-addon). A ViT-S/16 at 384 px binary classifier, exported to ONNX for ONNX Runtime Web with the weights quantized to 8 bits (MatMulNBits, block size 32, asymmetric).
 
 ## Model
 

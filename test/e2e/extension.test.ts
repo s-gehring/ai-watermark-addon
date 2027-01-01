@@ -529,12 +529,18 @@ async function setIdleTimeout(ms: number | null): Promise<void> {
   }
 }
 
-async function backgroundState(): Promise<string> {
+/** Suspends the background page as Firefox does after a while without work. */
+async function suspendBackground(): Promise<string> {
   await setContext(firefox.Context.CHROME);
   try {
-    return await driver.executeScript<string>((id: string) => {
-      const g = globalThis as unknown as { WebExtensionPolicy: { getByID(id: string): { extension: { backgroundState: string } } } };
-      return g.WebExtensionPolicy.getByID(id).extension.backgroundState;
+    return await driver.executeAsyncScript<string>((id: string, done: (state: string) => void) => {
+      interface Extension {
+        backgroundState: string;
+        terminateBackground(options: { disableResetIdleForTest: boolean }): Promise<void>;
+      }
+      const g = globalThis as unknown as { WebExtensionPolicy: { getByID(id: string): { extension: Extension } } };
+      const { extension } = g.WebExtensionPolicy.getByID(id);
+      void extension.terminateBackground({ disableResetIdleForTest: true }).then(() => done(extension.backgroundState));
     }, ADDON_ID);
   } finally {
     await setContext(firefox.Context.CONTENT);
@@ -1082,7 +1088,7 @@ describe('add-on whose model runs get no answer until the worker runs on WASM', 
 
   async function stopBackground(): Promise<void> {
     if (BROWSER === 'firefox') {
-      await driver.wait(async () => (await backgroundState()) === 'stopped', 60_000);
+      expect(await suspendBackground()).toBe('stopped');
       return;
     }
     const pageHandle = await driver.getWindowHandle();

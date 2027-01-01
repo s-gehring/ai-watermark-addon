@@ -99,7 +99,7 @@ async function buildTarget(name) {
   const configs = [
     {
       ...common,
-      entryPoints: { ...target.background, worker: 'src/background/worker.ts' },
+      entryPoints: { ...target.background, worker: 'src/background/worker.ts', marks: 'src/background/marks-worker.ts' },
       format: 'esm',
       supported: { 'dynamic-import': false },
       plugins: [throwInsteadOfEval],
