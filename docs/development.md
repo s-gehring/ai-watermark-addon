@@ -77,12 +77,13 @@ Needs a CUDA GPU with 12 GB (measured on an RTX 4070 Ti) and about 130 GB of dis
 .venv/bin/pip install torch timm safetensors pyarrow pillow numpy huggingface_hub onnx onnxruntime
 .venv/bin/python tools/train/fetch_data.py   # Detectra weights, 16 OpenFake files, single rows from 319 more and negatives to tools/train/.cache/
 .venv/bin/python tools/train/train.py --name full   # 3 epochs, about 1 h
-.venv/bin/python tools/train/export_onnx.py tools/train/.cache/runs/full/epoch3.safetensors   # -> vendor/models/detectra-openfake/model.onnx
+.venv/bin/python tools/train/export_onnx.py tools/train/.cache/runs/full/epoch3.safetensors tools/train/.cache/exported.onnx
+.venv/bin/python tools/train/speed_up_onnx.py --main tools/train/.cache/exported.onnx vendor/models/detectra-openfake/model.onnx   # faster on WebGPU, same results
 ```
 
 The datasets are pinned to fixed revisions. The rows taken from the other OpenFake files are listed in [`openfake_rows.json`](../tools/train/openfake_rows.json); `fetch_data.py` reads only the pages of the image column that hold them (about 16 GB). Self-generated images are not downloaded; `train.py` adds Parquet files from `selfgen/` in the data folder when it exists. The last of the 16 OpenFake files is held out; `train.py` prints AUC and the detection rate at 1 % false positives on it after every epoch.
 
-Training is not bit-for-bit reproducible. After a new run, put the SHA-256 printed by `export_onnx.py` into `model.json`, set `selfTestLogit` to the logit of the fixed WebGPU self-test input (`npm run test:e2e` reports it when it differs), check with `node tools/eval/webgpu-parity.mjs <image folder>` on a machine with WebGPU (opens a visible Firefox) that WebGPU and WASM flip no verdict, upload the model together with [`tools/train/MODEL_CARD.md`](../tools/train/MODEL_CARD.md) as `README.md` to the Hugging Face repository, update `revision` in `model.json`, and run `npm run eval -- bundled --calibrate` for the new calibration.
+Training is not bit-for-bit reproducible. After a new run, set `IMAGE_OFFSET` and `VIDEO_OFFSET` in `speed_up_onnx.py` to the mean shift of the logits between its input and its output, put the SHA-256 and the `selfTestLogit` it prints into `model.json`, check with `node tools/eval/webgpu-parity.mjs <image folder>` on a machine with WebGPU (opens a visible Firefox) that WebGPU and WASM flip no verdict, upload the model together with [`tools/train/MODEL_CARD.md`](../tools/train/MODEL_CARD.md) as `README.md` to the Hugging Face repository, update `revision` in `model.json`, and run `npm run eval -- bundled --calibrate` for the new calibration.
 
 The weights are trained on OpenFake, which is licensed under CC BY-NC 4.0, so they are published under the same license (see [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)).
 

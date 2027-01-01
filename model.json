@@ -4,7 +4,7 @@
       "name": "detectra-openfake",
       "label": "Detectra (OpenFake)",
       "repo": "s-gehring/detectra-openfake",
-      "revision": "a3da31d2ee3c45627c33e0a500f292592fb44f64",
+      "revision": "pending-upload",
       "license": "CC BY-NC 4.0",
       "dtype": "q8",
       "output": "sigmoid",
@@ -21,9 +21,9 @@
         "mean": [0.485, 0.456, 0.406],
         "std": [0.229, 0.224, 0.225]
       },
-      "selfTestLogit": -3.22754,
+      "selfTestLogit": -3.30439,
       "files": {
-        "model.onnx": "847a121c98517657f3a0279217ee074a4e69e45f97a20227d730d1928e0d2dac"
+        "model.onnx": "a477ad30cee51af6f355f8f916e99f569bf0de14e48f4e52f6c446802ff86316"
       }
     }
   ],
@@ -31,7 +31,7 @@
     "name": "openfake-swinv2b",
     "label": "SwinV2-B (OpenFake)",
     "repo": "s-gehring/openfake-swinv2b",
-    "revision": "523dada8a70f1ce5f29f68dbcb52bf5abf985a38",
+    "revision": "pending-upload",
     "license": "CC BY-NC 4.0",
     "dtype": "q4",
     "output": "sigmoid",
@@ -49,7 +49,7 @@
     },
     "selfTestLogit": 1.78456,
     "files": {
-      "model.onnx": "10ba671e24d8acb9f1b4020dd3c0246027c6d5db316b338a463f058d291c5278"
+      "model.onnx": "ec9c9a400612a24f363295abae9457eeed2483c7f1e069d831982910eba930bb"
     },
     "calibration": {
       "weights": [0.517],

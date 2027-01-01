@@ -41,6 +41,8 @@ export const GPU_PLATFORMS = ['Mac'];
 export const GPU_INIT_TIMEOUT_MS = 15_000;
 export const SELF_TEST_TOLERANCE = 0.01;
 const NUDGE_MS = 4;
+/** Keeps the position biases of the extra model as small tables; written out they would take more than 100 MB. */
+const MAX_FOLDED_BYTES = '200000';
 
 /** What the extra model is in use for; it stays loaded while one of them wants it. */
 const extraFor = { images: false, frames: false };
@@ -56,6 +58,7 @@ const onnxFile = (model: ModelEntry) => Object.keys(model.files).find((file) => 
 async function loadClassifier(ort: Ort, backend: Backend, model: ModelEntry): Promise<Classifier> {
   const session = await ort.InferenceSession.create(assetUrl(`models/${model.name}/${onnxFile(model)}`), {
     executionProviders: [backend],
+    extra: { optimization: { constant_folding_max_output_size_in_bytes: MAX_FOLDED_BYTES } },
   });
   if (!('config.json' in model.files)) return { session };
   const res = await fetch(assetUrl(`models/${model.name}/config.json`));
