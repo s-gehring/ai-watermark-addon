@@ -13,7 +13,6 @@ const TYPES = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png'
 
 const config = JSON.parse(await readFile(join(root, 'model.json'), 'utf8'));
 const thresholds = [config.cascade.band[0], config.possibleThresholdLow, config.possibleThreshold, config.threshold];
-const weight = config.calibration.weights[0];
 const limit = Number(process.env.LIMIT ?? Infinity);
 
 async function imagesIn(dir) {
@@ -47,7 +46,7 @@ const driver = await new Builder()
   .build();
 
 try {
-  await driver.installAddon(join(root, 'dist'), true);
+  await driver.installAddon(join(root, 'dist/firefox'), true);
   await driver.get(`moz-extension://${ADDON_UUID}/options.html`);
   await driver.manage().setTimeouts({ script: 600_000 });
   const results = [];
@@ -64,8 +63,11 @@ try {
           const worker = window.parityWorkers[url];
           const id = Math.random();
           const started = performance.now();
-          worker.onmessage = ({ data }) => data.id === id && done({ ...data, ms: performance.now() - started });
-          worker.postMessage({ id, bytes: buffer, type: res.headers.get('content-type'), original: null, checkMetadata: false, checkWatermark: false }, [buffer]);
+          worker.onmessage = ({ data }) => {
+            if (data.held) worker.postMessage({ id, command: 'score' });
+            else if (data.id === id) done({ ...data, ms: performance.now() - started });
+          };
+          worker.postMessage({ id, bytes: buffer, type: res.headers.get('content-type'), original: null, checkMetadata: false, checkWatermark: false, extraModel: true }, [buffer]);
         },
         url,
         `${origin}/${index}`,
@@ -78,7 +80,7 @@ try {
   const logOdds = (p) => Math.log(p / (1 - p));
   const usable = results.filter((r) => r.webgpu?.verdict.ok && r.wasm?.verdict.ok);
   const missing = results.filter((r) => !r.webgpu || !r.wasm);
-  const deltas = usable.map((r) => Math.abs(logOdds(r.webgpu.verdict.score) - logOdds(r.wasm.verdict.score)) / weight);
+  const deltas = usable.map((r) => Math.abs(logOdds(r.webgpu.verdict.score) - logOdds(r.wasm.verdict.score)));
   const flips = thresholds.map((t) => usable.filter((r) => r.webgpu.verdict.score >= t !== r.wasm.verdict.score >= t).map((r) => r.file));
   const median = (xs) => [...xs].sort((a, b) => a - b)[xs.length >> 1];
   console.log(
