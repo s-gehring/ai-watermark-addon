@@ -17,6 +17,7 @@ interface FakeOrt {
   createError: Error | null;
   createHangs: boolean;
   selfTestLogit: number;
+  logit: number;
   runError: Error | null;
   /** Sessions in use right now. A second one never ends, as with the real runtime on WebGPU. */
   busy: number;
@@ -56,6 +57,7 @@ function fakeOrt(logit: number): FakeOrt {
     createError: null,
     createHangs: false,
     selfTestLogit: SELF_TEST_LOGIT,
+    logit,
     runError: null,
     busy: 0,
     beforeRun: () => {},
@@ -79,7 +81,7 @@ function fakeOrt(logit: number): FakeOrt {
               ort.runs++;
               ort.videoFlags.push(video.data[0]);
               if (ort.runError) throw ort.runError;
-              const value = isSelfTest(input.data) ? ort.selfTestLogit : logit;
+              const value = isSelfTest(input.data) ? ort.selfTestLogit : ort.logit;
               // as the model's If node: the video branch runs only when asked, else the output is 0
               return { logits: { data: new Float32Array([value]) }, video_logits: { data: new Float32Array([video.data[0] ? value + 1 : 0]) } };
             }),
@@ -381,6 +383,16 @@ describe('extra model', () => {
     expect(wasm.extra.created).toBe(1);
     await classifier.scoreImage(image);
     expect(wasm.extra.released).toBe(1);
+  });
+
+  it('is neither loaded nor asked about an image the main model finds clearly real', async () => {
+    await setup({ hasGpu: false });
+    wasm.extra.logit = 20;
+    wasm.logit = config.extraModel.neededFrom - 1;
+    expect((await classifier.scoreImage(image, true)).models).toEqual([scoreOf(config.extraModel.neededFrom - 1)]);
+    expect(wasm.extra.created).toBe(0);
+    wasm.logit = config.extraModel.neededFrom;
+    expect((await classifier.scoreImage(image, true)).models).toHaveLength(2);
   });
 
   it('looks at an image it finds unclear again at other sizes', async () => {

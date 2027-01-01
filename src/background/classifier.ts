@@ -288,7 +288,8 @@ async function scoreWith(runtime: Runtime, image: PixelImage, useExtra: boolean)
   const input = config.models[0].input as InputSpec;
   const logit = await cascadeLogit(image, input, input, calibration, cascade, (view) => modelLogit(runtime, 0, view));
   const models = modelProbabilities([logit], calibration);
-  const extra = await extraIfWanted(runtime, 'images', useExtra);
+  // For an image that is this clear the extra model hardly ever changes the result.
+  const extra = logit < extraModel.neededFrom ? null : await extraIfWanted(runtime, 'images', useExtra);
   if (!extra) return { score: calibratedProbability([logit], calibration), models };
   const second = await cascadeLogit(
     image,

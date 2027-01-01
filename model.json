@@ -66,6 +66,7 @@
         "std": [0.229, 0.224, 0.225]
       }
     },
+    "neededFrom": -6,
     "combined": {
       "weights": [0.333, 0.353],
       "bias": 1
